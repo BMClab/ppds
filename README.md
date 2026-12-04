@@ -5,21 +5,21 @@ PPDS contains barefoot standing, walking and running plantar pressure recordings
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/media/walking_pressure.gif" width="360" alt="Animated plantar pressure pass and vertical ground reaction force during comfortable walking"><br>
+      <p align="center"><img src="docs/media/walking_pressure.gif" width="360" alt="Animated plantar pressure pass and vertical ground reaction force during comfortable walking"></p>
       <sub><strong>Walking pressure &amp; vertical force (100 Hz)</strong> — frame-by-frame plantar pressure across the 353 × 64 sensor walkway with left and right vertical force.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/media/foot_scan.gif" width="280" alt="Rotating 3D scan of a right foot and lower leg"><br>
+      <p align="center"><img src="docs/media/foot_scan.gif" width="280" alt="Rotating 3D scan of a right foot and lower leg"></p>
       <sub><strong>3D foot &amp; lower-leg scans</strong> — left and right triangulated surface meshes for all 95 participants.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/media/footprints_3d.png" width="360" alt="Mean registered left and right 3D walking pressure surfaces"><br>
+      <p align="center"><img src="docs/media/footprints_3d.png" width="360" alt="Mean registered left and right 3D walking pressure surfaces"></p>
       <sub><strong>Registered footprints</strong> — aligned multi-step peak-pressure maps across walking speeds.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/media/standing_cop.png" width="360" alt="Quiet standing mean pressure map with combined, left and right centre of pressure"><br>
+      <p align="center"><img src="docs/media/standing_cop.png" width="360" alt="Quiet standing mean pressure map with combined, left and right centre of pressure"></p>
       <sub><strong>Quiet standing &amp; COP</strong> — 10 s mean pressure maps with combined, left and right centre of pressure.</sub>
     </td>
   </tr>

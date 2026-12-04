@@ -39,6 +39,7 @@ STYLE = """
 body { max-width: 65rem; margin: auto; padding: 1.5rem; }
 a { text-underline-offset: .15em; }
 img { max-width: 100%; height: auto; }
+p[align="center"] { text-align: center; margin: 0 0 .4rem; }
 table { display: block; overflow-x: auto; border-collapse: collapse; }
 td, th { text-align: left; padding: .4rem .7rem; border-bottom: 1px solid GrayText; }
 pre { overflow-x: auto; padding: 1rem; border: 1px solid GrayText; border-radius: .3rem; }
