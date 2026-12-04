@@ -77,11 +77,6 @@ EDITOR_LAYOUT = (
     "#root{position:relative;flex:1;min-height:0}</style>"
 )
 NAV_ICONS = {
-    "home": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
-        '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>'
-    ),
     "examples": (
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
@@ -103,12 +98,6 @@ NAV_ICONS = {
         '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>'
         '<path d="m18.5 2.5 3 3L12 15l-4 1 1-4Z"/></svg>'
     ),
-    "download": (
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
-        '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
-        '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
-    ),
     "saved": (
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
@@ -118,10 +107,8 @@ NAV_ICONS = {
 }
 
 
-def nav_button(href, label, icon="", *, external=False, download=False):
+def nav_button(href, label, icon="", *, external=False):
     attrs = f'href="{escape(href, quote=True)}"'
-    if download:
-        attrs += " download"
     if external:
         attrs += ' target="_blank" rel="noopener noreferrer"'
     return f'<a {attrs} class="ppds-nav-btn">{NAV_ICONS.get(icon, "")}<span>{escape(label)}</span></a>'
@@ -136,13 +123,11 @@ def nav_badge(href, image_url, label):
     )
 
 
-def notebook_nav(primary, actions):
-    return (
-        '<nav class="ppds-nav" aria-label="Notebook navigation">'
-        f'<div class="ppds-nav-group">{"".join(primary)}</div>'
-        f'<div class="ppds-nav-group">{"".join(actions)}</div>'
-        "</nav>"
-    )
+def notebook_nav(primary, actions=()):
+    groups = [f'<div class="ppds-nav-group">{"".join(primary)}</div>']
+    if actions:
+        groups.append(f'<div class="ppds-nav-group">{"".join(actions)}</div>')
+    return f'<nav class="ppds-nav" aria-label="Notebook navigation">{"".join(groups)}</nav>'
 
 
 def is_notebook(path):
@@ -326,9 +311,8 @@ def build(site):
 
     (site / "notebooks").mkdir()
     (site / "edit").mkdir()
-    home_button = nav_button("../index.html", "PPDS home", "home")
-    examples_button = nav_button("../examples/index.html", "All examples", "examples")
     github_button = nav_button(SOURCE_URL, "Source on GitHub", "github", external=True)
+    examples_button = nav_button("../examples/index.html", "All examples", "examples")
     for source in sorted(notebooks):
         page = site / pages[source]
         editor = site / "edit" / page.name
@@ -356,16 +340,15 @@ def build(site):
         shutil.copyfile(ROOT / source, page.with_suffix(".py"))
         blob = f"BMClab/ppds/blob/{revision}/{quote(source.as_posix())}"
         nav = notebook_nav(
-            (home_button, examples_button, github_button),
+            (github_button, examples_button),
             (
                 nav_button(f"../edit/{quote(editor.name)}", "Edit in browser", "edit"),
                 nav_badge(f"https://molab.marimo.io/github/{blob}", MOLAB_BADGE, "Open in molab"),
                 nav_badge(f"https://marimo.app/github.com/{blob}", MARIMO_BADGE, "Open in marimo"),
-                nav_button(quote(source.name), "Download .py", "download", download=True),
             ),
         )
         editor_nav = notebook_nav(
-            (home_button, examples_button),
+            (github_button, examples_button),
             (nav_button(f"../notebooks/{quote(page.name)}", "Saved output", "saved"),),
         )
         add_navigation(page, nav, NAV_STYLE + STATIC_LAYOUT)
@@ -380,10 +363,7 @@ def build(site):
         shutil.copyfile(ROOT / source, page.with_suffix(".py"))
         add_navigation(
             page,
-            notebook_nav(
-                (home_button, github_button),
-                (nav_button(quote(source.name), "Download .py", "download", download=True),),
-            ),
+            notebook_nav((github_button,)),
             NAV_STYLE + STATIC_LAYOUT,
         )
         print(f"Published the saved {PAPER_PAGE}.")

@@ -47,9 +47,14 @@ def _():
     editor = site / "edit/demo.html"
     editor_html = editor.read_text()
     assert "marimo" in editor_html
-    assert 'href="../index.html"' in editor_html
+    assert 'href="../index.html"' not in editor_html
+    assert 'href="https://github.com/BMClab/ppds"' in editor_html
     assert 'href="../examples/index.html"' in editor_html
+    assert editor_html.index('href="https://github.com/BMClab/ppds"') < editor_html.index(
+        'href="../examples/index.html"'
+    )
     assert 'href="../notebooks/demo.html"' in editor_html
+    assert "Download .py" not in editor_html
     assert 'href="../edit/demo.html"' in page.read_text()
     ref = f"BMClab/ppds/blob/{'a' * 40}/examples/demo.py"
     page_html = page.read_text()
@@ -59,10 +64,15 @@ def _():
     assert f'src="{build_pages.MARIMO_BADGE}"' in page_html
     assert 'class="ppds-nav-btn"' in page_html
     assert 'class="ppds-nav-btn"' in editor_html
-    for subpage in (site / "examples/index.html", page):
-        html = subpage.read_text()
-        assert 'href="../index.html"' in html
-        assert 'href="https://github.com/BMClab/ppds"' in html
+    assert 'href="../index.html"' not in page_html
+    assert 'href="https://github.com/BMClab/ppds"' in page_html
+    assert page_html.index('href="https://github.com/BMClab/ppds"') < page_html.index(
+        'href="../examples/index.html"'
+    )
+    assert "Download .py" not in page_html
+    examples_html = (site / "examples/index.html").read_text()
+    assert 'href="../index.html"' in examples_html
+    assert 'href="https://github.com/BMClab/ppds"' in examples_html
     assert not (site / "notebooks/helper.html").exists()
 
     demo.write_text(template.format(code='print("saved", 7 * 7)'))
@@ -149,6 +159,8 @@ def test_pages_publishes_the_saved_paper_page_without_running_it(tmp_path, monke
     build_pages.build(site)
     assert all(path.parent.name != "paper" for path in exported)
     html = (site / "paper/data_descriptor.html").read_text(encoding="utf-8")
-    assert "Run started on 2026-11-26 01:16 UTC" in html and 'href="../index.html"' in html
-    assert 'href="data_descriptor.py" download' in html
+    assert "Run started on 2026-11-26 01:16 UTC" in html
+    assert 'href="https://github.com/BMClab/ppds"' in html
+    assert 'href="../index.html"' not in html
+    assert "Download .py" not in html
     assert (site / "paper/data_descriptor.py").read_text() == (paper / "data_descriptor.py").read_text()
