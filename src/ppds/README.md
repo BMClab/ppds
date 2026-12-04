@@ -1,5 +1,21 @@
 # PPDS toolkit
 
+## Installation
+
+Requires Python 3.12 or newer. Install directly from GitHub without cloning:
+
+```bash
+# With pip (latest main branch, or append @v0.2.1 for a tagged release)
+python -m pip install git+https://github.com/BMClab/ppds.git
+
+# With uv in another project
+uv add git+https://github.com/BMClab/ppds.git
+```
+
+From a local checkout, use `uv sync --locked` or `python -m pip install .`. PPDS is not published on PyPI—`pip install ppds` installs an unrelated project. The underlying [`readdata`](https://pypi.org/project/readdata/) package is installed automatically from PyPI.
+
+## Reading the dataset
+
 The [dataset module](dataset.py) provides participant and trial selection, pressure arrays, frame-level features, gait contacts, pressure maps, registered walking footprints and meshes. Open the default local release with `from ppds import dataset as ds`. Select a download with `ds.use_local(path)`, a published Zenodo version with `ds.use_zenodo(record_id)`, or an HTTP mirror with `ds.use_url(base_url)`. Pass `flat=True` for a mirror serving the flat deposit filenames.
 
 `ds.use_local()` reads `PPDS_DATA` each time you call it. When that variable is unset or blank, the reader uses the checkout’s `data/` directory or, in a wheel installation, the current working directory’s `data/` directory.
