@@ -1391,7 +1391,7 @@ requires-dist = [
     { name = "plotly", specifier = ">=6" },
     { name = "pyarrow", marker = "sys_platform != 'emscripten'", specifier = ">=26.0.1" },
     { name = "pyarrow", marker = "sys_platform == 'emscripten'", specifier = ">=22.0.0" },
-    { name = "readdata", extras = ["release"], specifier = ">=0.1.0,<0.2" },
+    { name = "readdata", extras = ["release"], specifier = ">=0.3.0,<1" },
     { name = "scipy", marker = "sys_platform != 'emscripten'", specifier = ">=1.18.1" },
     { name = "scipy", marker = "sys_platform == 'emscripten'", specifier = ">=1.17.1" },
 ]
@@ -1766,14 +1766,14 @@ wheels = [
 
 [[package]]
 name = "readdata"
-version = "0.1.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/13/9f7379b422544ef0a99fdbefb1bebe5e617cd651da74d421fa63be8c9e5b/readdata-0.1.0.tar.gz", hash = "sha256:adf7cdd3aba1c0e00b12b7bca4dfeaa2c24423464f9b6a89eb3551c8b1c92050", size = 17908, upload-time = "2026-12-04T10:14:09.758Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/e6/944fc6909c4bdd02ae230a30ef2210266303a9d78cfd99e25cba952d4516/readdata-0.3.0.tar.gz", hash = "sha256:fd17c227f17fb4123a725ac98c722ccbe11a4647215f4d960015ecbcb68e6698", size = 29369, upload-time = "2026-12-04T23:35:50.067Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/29/fc379e6d3c69f0b9350a2da905d6248d5555f2df020db447ffa352847daa/readdata-0.1.0-py3-none-any.whl", hash = "sha256:c9ad51c42eca2b1c92b4353a693ad28e8f561618973f5a150b3b5cf6387d6fa8", size = 12408, upload-time = "2026-12-04T10:14:08.783Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/ae/eafa032c8aba59470c0b4fef2bad748bb40c94b5dc766e5b396661291944/readdata-0.3.0-py3-none-any.whl", hash = "sha256:3a0f0926ea1f521b7f3c59d5fa36e6cb0d3c70b7b1813f4ed86f9a19ca008bdc", size = 18768, upload-time = "2026-12-04T23:35:49.063Z" },
 ]
 
 [package.optional-dependencies]
