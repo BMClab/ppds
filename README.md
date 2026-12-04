@@ -2,11 +2,40 @@
 
 PPDS contains barefoot standing, walking and running plantar pressure recordings and 3D scans of both feet and lower legs from 95 adults. The BMClab at the Federal University of ABC collected the data with two Zebris FDM-1.5 platforms placed end to end and a Kinect sensor.
 
-**[Read the example notebooks](https://bmclab.github.io/ppds/examples/)** · **[Files, units and coordinates](data/README.md)** · **[Dataset on Zenodo](https://doi.org/10.5281/zenodo.24544934)** · **[How to cite](#how-to-cite)** · **[Source on GitHub](https://github.com/BMClab/ppds)**
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/walking_pressure.gif" width="420" alt="Animated plantar pressure pass and vertical ground reaction force during comfortable walking"><br>
+      <sub><strong>Walking pressure &amp; vertical force (100 Hz)</strong> — frame-by-frame plantar pressure across the 353 × 64 sensor walkway with left and right vertical force.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/foot_scan.gif" width="420" alt="Rotating 3D scan of a left foot and lower leg"><br>
+      <sub><strong>3D foot &amp; lower-leg scans</strong> — left and right triangulated surface meshes for all 95 participants.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/footprints_3d.png" width="420" alt="Mean registered left and right 3D walking pressure surfaces"><br>
+      <sub><strong>Registered footprints</strong> — aligned multi-step peak-pressure maps across walking speeds.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/standing_cop.png" width="420" alt="Quiet standing mean pressure map with combined, left and right centre of pressure"><br>
+      <sub><strong>Quiet standing &amp; COP</strong> — 10 s mean pressure maps with combined, left and right centre of pressure.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Explore the dataset
 
-Open an example to see its saved results and Python code. Choose **Edit in browser** to run it with WebAssembly, or **Open in molab** to use a cloud Python session. Browser pressure examples use all 164 trials from four participants. The participant and scan examples cover all 95. The following commands run the explorer locally against the full Zenodo release.
+PPDS is built to be explored and run interactively—in the browser, in a cloud Python session, or locally:
+
+- **[Explore & run the interactive example notebooks](https://bmclab.github.io/ppds/examples/)** — inspect saved outputs and Python code, click **Edit in browser** or **open in marimo** to experiment live with WebAssembly, click **Open in molab** to run a cloud Python session against the full release, or download any `.py` notebook. Browser pressure examples include all 164 trials from four participants; participant and 3D scan examples cover all 95.
+- **[Interactive plantar pressure dashboard](examples/dashboard/dashboard.html)** — explore one pass or compare all recorded trials for a subject and condition in the browser (download the HTML file and open it with an internet connection, or run locally with `uv run --locked marimo run examples/dashboard/dashboard.py`).
+- **[Data Descriptor manuscript notebook](https://bmclab.github.io/ppds/paper/data_descriptor.html)** — view the saved participant summaries, tables, figures and technical validation from the 1.1.1 release without running code, or reproduce everything locally from [paper/data_descriptor.py](paper/data_descriptor.py) with `uv run --locked marimo edit paper/data_descriptor.py` (the full run takes several minutes).
+
+### Run locally or in Python
+
+Run the trial explorer locally against the full Zenodo release:
 
 ```bash
 git clone https://github.com/BMClab/ppds.git
@@ -15,15 +44,7 @@ uv sync --locked
 uv run marimo run examples/exploration.py
 ```
 
-Explore one pass or compare all recorded trials for a subject and condition in the [browser dashboard](examples/dashboard/dashboard.html). Download the HTML file and open it with an internet connection, or launch the Python version from the repository root.
-
-```bash
-uv run --locked marimo run examples/dashboard/dashboard.py
-```
-
-To reproduce the Data Descriptor’s participant summaries, tables, figures and technical validation from the complete 1.1.1 release, open the [manuscript notebook](paper/data_descriptor.py) with `uv run --locked marimo edit paper/data_descriptor.py`. The full run takes several minutes. To view the outputs used in the article without running anything, open the [saved notebook page](https://bmclab.github.io/ppds/paper/data_descriptor.html), which records when it was generated.
-
-Use the same release in Python to read a comfortable-walking trial, its pressure features and its peak-pressure map.
+Or read a comfortable-walking trial, its pressure features and its peak-pressure map directly in Python ([Python API](src/ppds/README.md)):
 
 ```python
 from ppds import dataset as ds
@@ -33,11 +54,11 @@ frames = ds.pressure_features("s031", "wc", 1)
 peak = ds.peak_image("s031", "wc", 1)
 ```
 
-For offline analysis, download the nine files from Zenodo (479 MB total) and keep `scans.zip` intact. Set `PPDS_DATA` to the directory containing `metadata.json` or call `ds.use_local(directory)`. With pip, install both packages from the checkout using `python -m pip install ./framework .`. PPDS is not published on PyPI, and `pip install ppds` installs an unrelated project. [Python API](src/ppds/README.md)
+For offline analysis, download the nine files from [Zenodo](https://doi.org/10.5281/zenodo.24544934) (479 MB total) and keep `scans.zip` intact. Set `PPDS_DATA` to the directory containing `metadata.json` or call `ds.use_local(directory)`. With pip, install both packages from the checkout using `python -m pip install ./framework .`. PPDS is not published on PyPI, and `pip install ppds` installs an unrelated project.
 
 ## Coverage
 
-Counts show participants, with trials, contacts or footprints in parentheses.
+See [Files, units and coordinates](data/README.md) for the file formats, units and coordinate conventions. Counts below show participants, with trials, contacts or footprints in parentheses.
 
 | Data | Quiet standing | Walking, slow | Walking, comfortable | Walking, fast | Running, comfortable |
 |---|---:|---:|---:|---:|---:|
@@ -55,8 +76,9 @@ Before publishing PPDS, we compared file formats and tools for reading the data 
 
 ## How to cite
 
-Cite the dataset when you use the recordings or derived data. If you also use the Python toolkit or example notebooks, cite the software release alongside it.
+Cite the manuscript and dataset when you use the recordings or derived data. If you also use the Python toolkit or example notebooks, cite the software release alongside them.
 
+- **Manuscript** — Fukuchi, R. K., Fukuchi, C. A., & Duarte, M. (2026). *Barefoot plantar pressure in gait and standing, and three-dimensional foot scans of 95 adults*. Manuscript submitted to *Scientific Data*.
 - **Dataset** — Fukuchi, R., Fukuchi, C., & Duarte, M. (2026). *PPDS: plantar pressure data set* (v1.1.1). Zenodo. [10.5281/zenodo.24544934](https://doi.org/10.5281/zenodo.24544934)
 - **Software** — Duarte, M., & Fukuchi, R. K. (2026). *Python toolkit and example notebooks for the plantar pressure data set (PPDS)* (v0.2.1). Zenodo. [10.5281/zenodo.24490656](https://doi.org/10.5281/zenodo.24490656)
 

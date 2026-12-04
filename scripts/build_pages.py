@@ -38,6 +38,7 @@ STYLE = """
 :root { color-scheme: light dark; font: 1rem/1.6 Inter, system-ui, sans-serif; }
 body { max-width: 65rem; margin: auto; padding: 1.5rem; }
 a { text-underline-offset: .15em; }
+img { max-width: 100%; height: auto; }
 table { display: block; overflow-x: auto; border-collapse: collapse; }
 td, th { text-align: left; padding: .4rem .7rem; border-bottom: 1px solid GrayText; }
 pre { overflow-x: auto; padding: 1rem; border: 1px solid GrayText; border-radius: .3rem; }
@@ -201,6 +202,35 @@ def relative_url(target, directory):
     return quote(target.relative_to(directory, walk_up=True).as_posix())
 
 
+class ImageSources(HTMLParser):
+    """Collect image src attributes from rendered guide HTML."""
+
+    def __init__(self):
+        super().__init__()
+        self.sources = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            src = dict(attrs).get("src", "")
+            if src:
+                self.sources.append(src)
+
+
+def copy_guide_images(body, guide, site):
+    parser = ImageSources()
+    parser.feed(body)
+    for src in parser.sources:
+        url = urlsplit(src)
+        if url.scheme or url.netloc or not url.path:
+            continue
+        target = (ROOT / guide.parent / unquote(url.path)).resolve().relative_to(ROOT)
+        if not (ROOT / target).is_file():
+            raise ValueError(f"Missing image in {guide}: {src}")
+        output = site / target
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / target, output)
+
+
 class PageLinks(Treeprocessor):
     def __init__(self, source, pages, notebooks, revision):
         super().__init__()
@@ -278,6 +308,7 @@ def build(site):
         md = markdown.Markdown(extensions=["tables", "fenced_code", "toc"])
         md.treeprocessors.register(PageLinks(guide, pages, notebooks, revision), "site-links", 1)
         body = md.convert((ROOT / guide).read_text(encoding="utf-8"))
+        copy_guide_images(body, guide, site)
         title = md.toc_tokens[0]["name"]  # The toc extension already escapes HTML.
         page = site / pages[guide]
         page.parent.mkdir(parents=True, exist_ok=True)

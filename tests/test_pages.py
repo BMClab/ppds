@@ -15,7 +15,10 @@ def test_pages_rebuilds_executes_and_indexes_examples(tmp_path, monkeypatch):
     monkeypatch.setattr(build_pages, "GUIDES", (Path("README.md"), build_pages.CATALOG))
     examples = tmp_path / "examples"
     examples.mkdir()
-    (tmp_path / "README.md").write_text("# PPDS\n\n[Examples](examples/README.md)")
+    (tmp_path / "README.md").write_text('# PPDS\n\n<img src="docs/media/demo.png" alt="Demo">\n\n[Examples](examples/README.md)')
+    media = tmp_path / "docs" / "media" / "demo.png"
+    media.parent.mkdir(parents=True)
+    media.write_bytes(b"PNG")
     dashboard = tmp_path / build_pages.DASHBOARD_PAGE
     dashboard.parent.mkdir()
     dashboard.write_text("<html><body>Browser dashboard</body></html>")
@@ -36,6 +39,7 @@ def _():
     build_pages.main()
     site = tmp_path / "_site"
     assert (site / build_pages.DASHBOARD_PAGE).read_bytes() == dashboard.read_bytes()
+    assert (site / "docs/media/demo.png").read_bytes() == b"PNG"
     assert 'href="dashboard/dashboard.html"' in (site / "examples/index.html").read_text()
     assert 'href="examples/index.html"' in (site / "index.html").read_text()
     page = site / "notebooks/demo.html"
