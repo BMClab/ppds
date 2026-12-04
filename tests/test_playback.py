@@ -41,6 +41,10 @@ def test_playback_sensor_grid_and_empty_frames(monkeypatch, stance):
         hz,
         700,
     )
+    from ppds.maps import pressure_colormap
+
+    expected_palette = pressure_colormap()(np.linspace(0, 1, 256), bytes=True).tobytes()
+    assert base64.b64decode(config["palette"]) == expected_palette
     for i, source in enumerate(pressure):
         image = np.zeros((config["height"], config["width"]), dtype=np.uint16)
         pixels, values = cells[offsets[i] : offsets[i + 1]].T

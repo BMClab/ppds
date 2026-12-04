@@ -8,9 +8,9 @@ from string import Template
 
 import marimo as mo
 import numpy as np
-from matplotlib import colormaps
 
 from .dataset import CELL_CM
+from .maps import pressure_colormap
 
 
 def pressure_player(pressure, frequency_hz, *, title, stance=False, first_frame=0):
@@ -62,7 +62,7 @@ def pressure_player(pressure, frequency_hz, *, title, stance=False, first_frame=
     offsets = np.r_[0, np.bincount(frame, minlength=frames).cumsum()].astype("<u4")
     readings = np.column_stack((pixels, values)).astype("<u2")
     packed = base64.b64encode(offsets.tobytes() + readings.tobytes()).decode("ascii")
-    palette = colormaps["viridis"](np.linspace(0, 1, 256), bytes=True)
+    palette = pressure_colormap()(np.linspace(0, 1, 256), bytes=True)
     config = {
         "packed": packed,
         "palette": base64.b64encode(palette.tobytes()).decode("ascii"),

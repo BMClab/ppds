@@ -80,3 +80,14 @@ def test_strike_index_requires_a_loaded_first_frame_and_nonnegative_pressure():
 def test_integral_requires_a_positive_frequency(hz):
     with pytest.raises(ValueError, match="frequency"):
         maps.pressure_time_integral_map(series(), hz)
+
+
+def test_pressure_colormap_uses_light_turbo_span_and_bad_color():
+    from matplotlib import colormaps
+    from matplotlib.colors import to_rgba
+
+    cmap = maps.pressure_colormap()
+    assert cmap.name == "pressure"
+    np.testing.assert_allclose(cmap(0.0), colormaps["turbo"](0.16), atol=1e-3)
+    np.testing.assert_allclose(cmap(1.0), colormaps["turbo"](0.92), atol=1e-3)
+    np.testing.assert_allclose(cmap.get_bad(), to_rgba("#f4f4f4"))

@@ -66,3 +66,15 @@ def strike_index(frames, onset_force_n=STRIKE_ONSET_N, sensor_area_m2=SENSOR_ARE
     rows = np.nonzero(frames.max(axis=(0, 2)))[0]
     cop_y = (onset.sum(axis=1) * np.arange(onset.shape[0])).sum() / onset.sum()
     return float((cop_y - (rows[0] - 0.5)) / (rows[-1] - rows[0] + 1))
+
+
+def pressure_colormap(bad="#f4f4f4"):
+    """Return the blue-to-red turbo pressure colormap with a light unloaded colour."""
+    from matplotlib import colormaps
+    from matplotlib.colors import ListedColormap
+
+    # Use the blue-to-red span of turbo so low pressures remain visible on light backgrounds.
+    cmap = ListedColormap(colormaps["turbo"](np.linspace(0.16, 0.92, 256)), name="pressure")
+    if bad is not None:
+        cmap = cmap.with_extremes(bad=bad)
+    return cmap
