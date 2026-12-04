@@ -2,8 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo==0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/a4a766f83e715e279007102900ae2251b0470e94/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 #     "matplotlib==3.11.2",
 #     "numpy==2.5.4",
 #     "pandas==3.1.0",
@@ -36,7 +35,7 @@ def _():
     import numpy as np
     import pandas as pd
     from matplotlib.collections import PolyCollection
-    from reader_data import Release
+    from readdata import Release
 
     from ppds import dataset as ds
     from ppds.contact_geometry import register_contact_peak
@@ -102,7 +101,7 @@ def _(
         f"{name} {package_version(name)}"
         for name in (
             "marimo",
-            "reader-data",
+            "readdata",
             "duckdb",
             "numpy",
             "pandas",
