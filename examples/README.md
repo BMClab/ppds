@@ -36,3 +36,4 @@ uv run --locked marimo run examples/dashboard/dashboard.py
 | [queries.py](queries.py) | Cohort and trial queries, including contact times and impulses by task and side |
 | [example_segmentation_registration.py](example_segmentation_registration.py) | Step-by-step tutorial of the segmentation and registration methods |
 | [pressure_conversion.py](pressure_conversion.py) | Convert Zebris pressure ASCII and trial NPZ files to Parquet, then recover the original notebook layout. Runs with a bundled synthetic recording. |
+| [r_and_matlab.py](r_and_matlab.py) | Reference R and MATLAB scripts for reading the PPDS Parquet tables, reconstructing 3D pressure arrays, and loading STL foot scans without Python |
