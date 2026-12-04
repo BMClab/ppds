@@ -9,7 +9,7 @@ from zipfile import ZipFile, ZipInfo
 
 import pyarrow as pa
 import pyarrow.parquet as pq
-from reader_data import Release
+from readdata import Release
 
 SUBJECTS = ("s001", "s005", "s055", "s058")
 

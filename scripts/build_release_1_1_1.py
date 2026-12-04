@@ -32,7 +32,7 @@ import duckdb
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from reader_data import Release
+from readdata import Release
 
 from ppds import contact_geometry
 from ppds.dataset import NCOLS, NROWS

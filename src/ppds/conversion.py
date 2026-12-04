@@ -12,7 +12,7 @@ import duckdb
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from reader_data import Release
+from readdata import Release
 
 from . import _pressure_tables as tables
 from .dataset import CELL_CM
@@ -221,7 +221,7 @@ def parquet_to_npz(source, destination, *, trials=None):
     """Export selected (subject, condition, trial) keys, or all trials, to a new directory.
 
     source is a directory with trials.parquet and pressure.parquet, a local release
-    directory, or a reader_data.Release. Return the written paths.
+    directory, or a readdata.Release. Return the written paths.
     Each NPZ has the original notebook's sole data array in N/cm²,
     ordered (y, x, frame). Sampling rates remain in the source trial index.
     """

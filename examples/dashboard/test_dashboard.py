@@ -6,7 +6,7 @@ from urllib.parse import unquote
 import numpy as np
 import pandas as pd
 import pytest
-from reader_data import Release
+from readdata import Release
 
 from ppds import dataset as ds
 from ppds.paths import local_data_dir

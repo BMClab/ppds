@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-import reader_data
+from readdata import Release
 
 from .paths import local_data_dir
 
@@ -30,25 +30,25 @@ TABLES = ("subjects", "trials", "standing", "footprints", "contacts",
 RECORD = 24544934  # PPDS 1.1.1 on Zenodo
 MAP_KINDS = ("peak", "pti", "mean")
 
-_source = reader_data.Release.local(local_data_dir())
+_source = Release.local(local_data_dir())
 
 
 def use_local(path=None):
     """Use a release directory, defaulting to PPDS_DATA or the local data/ directory."""
     global _source
-    _source = reader_data.Release.local(path if path is not None else local_data_dir())
+    _source = Release.local(path if path is not None else local_data_dir())
 
 
 def use_url(base, suffix="", flat=False):
     """Use an HTTP(S) release directory, optionally with flat names and a URL suffix."""
     global _source
-    _source = reader_data.Release.http(base, suffix=suffix, flat=flat)
+    _source = Release.http(base, suffix=suffix, flat=flat)
 
 
 def use_zenodo(record):
     """Use the public release in a numbered Zenodo record."""
     global _source
-    _source = reader_data.Release.zenodo(record)
+    _source = Release.zenodo(record)
 
 
 def use_notebook(record=None, *, pressure_sample=False):

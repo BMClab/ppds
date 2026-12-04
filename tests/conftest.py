@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from urllib.parse import unquote, urlsplit
 
 import pytest
-import reader_data
+import readdata.release
 
 from ppds import dataset
 from ppds.paths import local_data_dir
@@ -106,7 +106,7 @@ def http_root(data_root):
 def source(request, data_root, monkeypatch):
     if request.param == "http":
         url, _ = request.getfixturevalue("http_root")
-        monkeypatch.setattr(reader_data, "ZENODO_FILES", url + "api/records/{record}/files/")
+        monkeypatch.setattr(readdata.release, "ZENODO_FILES", url + "api/records/{record}/files/")
         dataset.use_zenodo(1234)
     else:
         dataset.use_local(data_root)

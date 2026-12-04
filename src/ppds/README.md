@@ -13,7 +13,7 @@ The [dataset module](dataset.py) provides participant and trial selection, press
 - `ds.footprints(subject, condition, side)` returns registered walking images in footprint-index order for a single participant, condition and foot. Foot-side letters accept either case. Use the SQL view `footprints` for selections spanning multiple groups and join to `contacts` on `(trial_id, contact)` to identify each image. `ds.registered_footprints(subject, condition, side)` computes the same registration from each contact’s original-grid peak map for any gait condition. It reproduces the released walking footprints and registers running contacts experimentally, without a check of anatomical alignment.
 - The [maps module](maps.py) computes peak-pressure, pressure–time integral and mean-pressure maps and the strike index from any `[frame, y, x]` series.
 - `ds.scan(subject, side)` returns vertices in metres and triangular faces. Individual STLs and the distributed scan archive preserve the same meshes.
-- `ds.connect()` opens DuckDB with PPDS views. The [generic reader](../../framework/src/reader_data/README.md) exposes a release's physical tables and works independently of PPDS.
+- `ds.connect()` opens DuckDB with PPDS views. The underlying [readdata](https://github.com/demotu/readdata) package exposes a release's physical tables and works independently of PPDS.
 
 In a marimo cell, use `pressure_player` to replay a trial or a contact on the trial clock. After the cell loads, seeking and playback run in the browser. Pass `stance=True` for a standing recording or `first_frame=start` when displaying a slice beginning at frame `start`.
 

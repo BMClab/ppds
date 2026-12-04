@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from reader_data import Release
+from readdata import Release
 
 from ppds import dataset, maps
 

@@ -32,7 +32,6 @@ GUIDES = (
     Path("data/README.md"),
     Path("docs/protocol/pressure_axes.md"),
     Path("src/ppds/README.md"),
-    Path("framework/src/reader_data/README.md"),
 )
 STYLE = """
 :root { color-scheme: light dark; font: 1rem/1.6 Inter, system-ui, sans-serif; }

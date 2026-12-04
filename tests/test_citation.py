@@ -16,8 +16,6 @@ def field(text, name):
 
 def test_citation_matches_the_package_release():
     toolkit = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    reader = tomllib.loads((ROOT / "framework/pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert toolkit["version"] == reader["version"]
     package = Version(toolkit["version"])
     cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     cited = Version(field(cff, "version"))

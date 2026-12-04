@@ -54,7 +54,7 @@ frames = ds.pressure_features("s031", "wc", 1)
 peak = ds.peak_image("s031", "wc", 1)
 ```
 
-For offline analysis, download the nine files from [Zenodo](https://doi.org/10.5281/zenodo.24544934) (479 MB total) and keep `scans.zip` intact. Set `PPDS_DATA` to the directory containing `metadata.json` or call `ds.use_local(directory)`. With pip, install both packages from the checkout using `python -m pip install ./framework .`. PPDS is not published on PyPI, and `pip install ppds` installs an unrelated project.
+For offline analysis, download the nine files from [Zenodo](https://doi.org/10.5281/zenodo.24544934) (479 MB total) and keep `scans.zip` intact. Set `PPDS_DATA` to the directory containing `metadata.json` or call `ds.use_local(directory)`. With pip, install directly from GitHub (`python -m pip install git+https://github.com/BMClab/ppds.git`) or from a checkout (`python -m pip install .`). PPDS is not published on PyPI, and `pip install ppds` installs an unrelated project.
 
 ## Coverage
 

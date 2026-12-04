@@ -13,7 +13,7 @@ SHA256 = "52417208581f04de5cca1f0270fe6ec077cc83045d8944cc7b878ea7c50ca4e5"
 
 @lru_cache(maxsize=1)
 def load():
-    from reader_data._browser import open_http
+    from readdata._browser import open_http
 
     with open_http(SOURCE, None) as stream:
         data = stream.read()

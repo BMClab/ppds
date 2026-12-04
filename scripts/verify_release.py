@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 import pyarrow.parquet as pq
-from reader_data import Release
+from readdata import Release
 
 from ppds import dataset
 from ppds.maps import STRIKE_ONSET_N

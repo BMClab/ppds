@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from reader_data import Release
+from readdata import Release
 
 from ppds import dataset as ds
 from ppds.paths import local_data_dir

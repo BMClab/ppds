@@ -24,7 +24,7 @@ dependencies = [
     "plotly>=6",
     "pyarrow>=26.0.1; sys_platform != 'emscripten'",
     "pyarrow>=22.0.0; sys_platform == 'emscripten'",
-    "reader-data>=0.2.0,<0.3",
+    "readdata[release]>=0.1.0,<0.2",
     "scipy>=1.18.1; sys_platform != 'emscripten'",
     "scipy>=1.17.1; sys_platform == 'emscripten'",
 ]
@@ -35,18 +35,12 @@ Documentation = "https://bmclab.github.io/ppds/"
 Software = "https://doi.org/10.5281/zenodo.24490656"
 Dataset = "https://doi.org/10.5281/zenodo.24544934"
 
-[tool.uv.sources]
-reader-data = { workspace = true }
-
-[tool.uv.workspace]
-members = ["framework"]
-
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "framework/tests", "examples/dashboard"]
+testpaths = ["tests", "examples/dashboard"]
 
 [tool.ruff.lint.per-file-ignores]
 # marimo displays the final expression and generates explicit cell returns.
