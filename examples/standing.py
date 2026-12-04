@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/a4a766f83e715e279007102900ae2251b0470e94/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/8f63b33e2a056aab3a6968c5a27409f8c8c13f3e/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
