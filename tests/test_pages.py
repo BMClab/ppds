@@ -48,8 +48,13 @@ def _():
     assert 'href="../notebooks/demo.html"' in editor_html
     assert 'href="../edit/demo.html"' in page.read_text()
     ref = f"BMClab/ppds/blob/{'a' * 40}/examples/demo.py"
-    assert f'href="https://molab.marimo.io/github/{ref}"' in page.read_text()
-    assert f'href="https://marimo.app/github.com/{ref}"' in page.read_text()
+    page_html = page.read_text()
+    assert f'href="https://molab.marimo.io/github/{ref}"' in page_html
+    assert f'href="https://marimo.app/github.com/{ref}"' in page_html
+    assert f'src="{build_pages.MOLAB_BADGE}"' in page_html
+    assert f'src="{build_pages.MARIMO_BADGE}"' in page_html
+    assert 'class="ppds-nav-btn"' in page_html
+    assert 'class="ppds-nav-btn"' in editor_html
     for subpage in (site / "examples/index.html", page):
         html = subpage.read_text()
         assert 'href="../index.html"' in html
