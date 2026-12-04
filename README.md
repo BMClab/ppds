@@ -9,7 +9,7 @@ PPDS contains barefoot standing, walking and running plantar pressure recordings
       <sub><strong>Walking pressure &amp; vertical force (100 Hz)</strong> — frame-by-frame plantar pressure across the 353 × 64 sensor walkway with left and right vertical force.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/media/foot_scan.gif" width="420" alt="Rotating 3D scan of a left foot and lower leg"><br>
+      <img src="docs/media/foot_scan.gif" width="420" alt="Rotating 3D scan of a right foot and lower leg"><br>
       <sub><strong>3D foot &amp; lower-leg scans</strong> — left and right triangulated surface meshes for all 95 participants.</sub>
     </td>
   </tr>
