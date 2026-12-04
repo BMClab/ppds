@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
@@ -37,11 +37,13 @@ def _():
     from scipy import ndimage
 
     from ppds import dataset as ds
+    from ppds.maps import pressure_colormap
     from ppds.playback import pressure_player
 
     ds.use_notebook(mo.cli_args().get("zenodo"), pressure_sample=True)
+    PRESSURE_CMAP = pressure_colormap()
 
-    return atan2, cos, ds, mo, ndimage, np, pi, plt, pressure_player, radians, sin
+    return PRESSURE_CMAP, atan2, cos, ds, mo, ndimage, np, pi, plt, pressure_player, radians, sin
 
 
 @app.cell(hide_code=True)
@@ -84,12 +86,12 @@ def _(mo):
 
 
 @app.cell
-def _(I3D, np, plt):
+def _(I3D, PRESSURE_CMAP, np, plt):
     def myimshow(ax, I, *, transpose=False, colorbar=True, colorbar_orientation="horizontal"):
         """imshow with zeros masked (transparent) and a colorbar."""
         image = np.ma.masked_equal(I, 0)
         im = ax.imshow(image.T if transpose else image, interpolation="nearest",
-                       origin="upper" if transpose else "lower")
+                       cmap=PRESSURE_CMAP, origin="upper" if transpose else "lower")
         if colorbar:
             plt.colorbar(im, ax=ax, orientation=colorbar_orientation)
         return ax

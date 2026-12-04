@@ -75,7 +75,9 @@ def test_median_footprints_use_available_maps(explorer, sides):
             maps[:, 201:205, 7:9] = 300
         return maps
 
-    _, plotting = explorer.footprint_plot.run(np=np, plt=plt)
+    from ppds.maps import pressure_colormap
+
+    _, plotting = explorer.footprint_plot.run(PRESSURE_CMAP=pressure_colormap(), np=np, plt=plt)
     output, _ = explorer.median_footprints.run(
         condition=SimpleNamespace(value="wf"), participant=SimpleNamespace(value="s002"),
         show_medians=SimpleNamespace(value=True), ds=SimpleNamespace(footprints=footprints),

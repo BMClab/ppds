@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
@@ -36,11 +36,13 @@ def _():
     import numpy as np
 
     from ppds import dataset as ds
+    from ppds.maps import pressure_colormap
     from ppds.playback import pressure_player
 
     ds.use_notebook(mo.cli_args().get("zenodo"), pressure_sample=True)
+    PRESSURE_CMAP = pressure_colormap()
 
-    return ds, mo, np, plt, pressure_player
+    return PRESSURE_CMAP, ds, mo, np, plt, pressure_player
 
 
 @app.cell
@@ -65,7 +67,7 @@ def _(hz, pressure, pressure_player, subject):
 
 
 @app.cell
-def _(ds, hz, np, plt, pressure, subject):
+def _(PRESSURE_CMAP, ds, hz, np, plt, pressure, subject):
     features = ds.pressure_features(subject.value, "ss", 1)
     _mean = ds.standing_image(subject.value, kind="mean")
     _rows, _cols = np.nonzero(_mean)
@@ -74,7 +76,7 @@ def _(ds, hz, np, plt, pressure, subject):
     _pitch = ds.CELL_CM * 10
     _fig, (_map, _force) = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
     _im = _map.imshow(np.ma.masked_equal(_mean[_y0:_y1, _x0:_x1], 0), origin="lower",
-                      cmap="viridis", vmin=0, interpolation="nearest",
+                      cmap=PRESSURE_CMAP, vmin=0, interpolation="nearest",
                       extent=((_x0-.5)*_pitch, (_x1-.5)*_pitch, (_y0-.5)*_pitch, (_y1-.5)*_pitch))
     _fig.colorbar(_im, ax=_map, label="Mean pressure (kPa)")
     for _suffix, _label, _color, _style in (

@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
@@ -51,14 +51,16 @@ def _():
     import numpy as np
 
     from ppds import dataset as ds
+    from ppds.maps import pressure_colormap
     from ppds.playback import pressure_player
 
     ds.use_notebook(mo.cli_args().get("zenodo"), pressure_sample=True)
 
     CONDITIONS = {"ws": "walking, slow", "wc": "walking, comfortable", "wf": "walking, fast", "rc": "running, comfortable"}
     CELL = ds.CELL_CM  # cm
+    PRESSURE_CMAP = pressure_colormap()
     plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False})
-    return CELL, CONDITIONS, ds, mo, np, plt, pressure_player
+    return CELL, CONDITIONS, PRESSURE_CMAP, ds, mo, np, plt, pressure_player
 
 
 @app.cell
@@ -122,13 +124,13 @@ def _(force, mo, p):
 
 
 @app.cell
-def _(CELL, area, cop_x, cop_y, force, frame, np, p, plt, t):
+def _(CELL, PRESSURE_CMAP, area, cop_x, cop_y, force, frame, np, p, plt, t):
     _rows = np.flatnonzero(p.max(axis=(0, 2)) > 0)  # walkway rows with pressure in this trial
     _y0, _y1 = max(_rows.min() - 3, 0), min(_rows.max() + 4, p.shape[1])
     _fig = plt.figure(figsize=(10, 6.5))
     _gs = _fig.add_gridspec(3, 1, height_ratios=[1.1, 1, 1])
     _ax0 = _fig.add_subplot(_gs[0])
-    _im = _ax0.imshow(p[frame.value, _y0:_y1].T, origin="lower", cmap="viridis", vmin=0, vmax=p.max(), interpolation="nearest",
+    _im = _ax0.imshow(np.ma.masked_equal(p[frame.value, _y0:_y1].T, 0), origin="lower", cmap=PRESSURE_CMAP, vmin=0, vmax=p.max(), interpolation="nearest",
                       extent=(_y0 - 0.5, _y1 - 0.5, -0.5, p.shape[2] - 0.5))
     _ax0.plot(cop_y[frame.value] / CELL, cop_x[frame.value] / CELL, "r+", ms=12, mew=2)
     _ax0.invert_yaxis()  # In a top-down view with travel to the right, x increases downward.
@@ -159,10 +161,10 @@ def _(mo):
 
 
 @app.cell
-def _(CELL, condition, cop_x, cop_y, ds, np, plt, subject, trial):
+def _(CELL, PRESSURE_CMAP, condition, cop_x, cop_y, ds, np, plt, subject, trial):
     peak = ds.peak_image(subject.value, condition.value, int(trial.value))
     _fig, _ax = plt.subplots(figsize=(4, 8))
-    _im = _ax.imshow(np.ma.masked_equal(peak, 0), origin="lower", cmap="viridis", interpolation="nearest")
+    _im = _ax.imshow(np.ma.masked_equal(peak, 0), origin="lower", cmap=PRESSURE_CMAP, interpolation="nearest")
     _ax.plot(cop_x / CELL, cop_y / CELL, color="r", lw=1)
     _ax.set_xlabel("x (sensor)")
     _ax.set_ylabel("y (sensor, direction of travel ↑)")
@@ -181,13 +183,13 @@ def _(mo):
 
 
 @app.cell
-def _(condition, ds, np, plt, subject):
+def _(PRESSURE_CMAP, condition, ds, np, plt, subject):
     _tr = ds.trials(subject=subject.value, condition=condition.value)
     _peaks = [ds.peak_image(subject.value, condition.value, k) for k in _tr.trial]
     _fig, _axs = plt.subplots(1, len(_peaks), figsize=(1 + 0.9 * len(_peaks), 5), sharey=True, squeeze=False)
     _vmax = max(q.max() for q in _peaks)
     for _ax, _k, _q in zip(_axs[0], _tr.trial, _peaks):
-        _im = _ax.imshow(np.ma.masked_equal(_q, 0), origin="lower", cmap="viridis", vmin=0, vmax=_vmax, interpolation="nearest")
+        _im = _ax.imshow(np.ma.masked_equal(_q, 0), origin="lower", cmap=PRESSURE_CMAP, vmin=0, vmax=_vmax, interpolation="nearest")
         _ax.set_title(str(_k), fontsize=8)
         _ax.set_xticks([])
         _ax.set_yticks([])

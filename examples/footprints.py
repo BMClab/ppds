@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
@@ -49,14 +49,16 @@ def _():
     import pandas as pd
 
     from ppds import dataset as ds
+    from ppds.maps import pressure_colormap
     from ppds.playback import pressure_player
 
     ds.use_notebook(mo.cli_args().get("zenodo"), pressure_sample=True)
 
     SPEEDS = {"ws": "slow", "wc": "comfortable", "wf": "fast"}
     CELL = ds.CELL_CM
+    PRESSURE_CMAP = pressure_colormap()
     plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False})
-    return CELL, SPEEDS, ds, mo, np, pd, plt, pressure_player
+    return CELL, PRESSURE_CMAP, SPEEDS, ds, mo, np, pd, plt, pressure_player
 
 
 @app.cell
@@ -71,7 +73,7 @@ def _(SPEEDS, ds, mo):
 
 
 @app.cell
-def _(ds, mo, np, plt, side, speed, subject):
+def _(PRESSURE_CMAP, ds, mo, np, plt, side, speed, subject):
     fps = ds.footprints(subject.value, speed.value, side.value)
     mo.stop(len(fps) == 0, mo.callout(mo.md(f"No footprints for {subject.value} at {speed.selected_key} speed."), kind="warn"))
 
@@ -91,7 +93,7 @@ def _(ds, mo, np, plt, side, speed, subject):
         _ax.set_xticks([])
         _ax.set_yticks([])
         if _k < _n:
-            _ax.imshow(np.ma.masked_equal(fps[_k, ry, rx], 0), origin="lower", cmap="viridis", vmin=0, vmax=fps.max(), interpolation="nearest")
+            _ax.imshow(np.ma.masked_equal(fps[_k, ry, rx], 0), origin="lower", cmap=PRESSURE_CMAP, vmin=0, vmax=fps.max(), interpolation="nearest")
             _ax.contour(fps[0, ry, rx] > 0, [0.5], colors="r", linewidths=0.8)
             _ax.set_title("0 · template" if _k == 0 else str(_k), fontsize=8)
         else:
@@ -147,7 +149,7 @@ def _(mo):
 
 
 @app.cell
-def _(ds, np, plt, side, source_contact, speed, subject):
+def _(PRESSURE_CMAP, ds, np, plt, side, source_contact, speed, subject):
     _trial = source_contact.value[0]
     _contact = int(source_contact.selected_key.split("Contact ")[1])
     _maps = {kind: ds.contact_image(subject.value, speed.value, _trial, _contact, kind=kind) for kind in ("peak", "pti", "mean")}
@@ -156,7 +158,7 @@ def _(ds, np, plt, side, source_contact, speed, subject):
     _rx = slice(max(_cols.min() - 2, 0), _cols.max() + 3)
     _fig, _axs = plt.subplots(1, 3, figsize=(8, 4.5))
     for _ax, (_kind, _label) in zip(_axs, (("peak", "Peak (kPa)"), ("pti", "Pressure–time integral (kPa·s)"), ("mean", "Mean (kPa)"))):
-        _im = _ax.imshow(np.ma.masked_equal(_maps[_kind][_ry, _rx], 0), origin="lower", cmap="viridis", interpolation="nearest")
+        _im = _ax.imshow(np.ma.masked_equal(_maps[_kind][_ry, _rx], 0), origin="lower", cmap=PRESSURE_CMAP, interpolation="nearest")
         _ax.set_xticks([])
         _ax.set_yticks([])
         _fig.colorbar(_im, ax=_ax, label=_label, shrink=0.8)
@@ -175,10 +177,10 @@ def _(mo):
 
 
 @app.cell
-def _(fps, np, plt, rx, ry):
+def _(PRESSURE_CMAP, fps, np, plt, rx, ry):
     _fig, _axs = plt.subplots(1, 2, figsize=(6, 5))
     for _ax, _img, _lab in zip(_axs, (fps.mean(axis=0), fps.std(axis=0)), ("Mean (kPa)", "SD (kPa)")):
-        _im = _ax.imshow(np.ma.masked_equal(_img[ry, rx], 0), origin="lower", cmap="viridis", interpolation="nearest")
+        _im = _ax.imshow(np.ma.masked_equal(_img[ry, rx], 0), origin="lower", cmap=PRESSURE_CMAP, interpolation="nearest")
         _ax.set_xticks([])
         _ax.set_yticks([])
         _fig.colorbar(_im, ax=_ax, label=_lab, shrink=0.8)
@@ -254,7 +256,7 @@ def _(mo):
 
 
 @app.cell
-def _(ds, mo, np, plt, side, subject):
+def _(PRESSURE_CMAP, ds, mo, np, plt, side, subject):
     _running = ds.trials(subject.value, "rc")
     mo.stop(_running.empty, mo.md(f"{subject.value} did not run."))
     _fps = ds.registered_footprints(subject.value, "rc", side.value)
@@ -267,7 +269,7 @@ def _(ds, mo, np, plt, side, subject):
         _ax.set_xticks([])
         _ax.set_yticks([])
         if _k < len(_fps):
-            _ax.imshow(np.ma.masked_equal(_fps[_k, _ry, _rx], 0), origin="lower", cmap="viridis", vmin=0, vmax=_fps.max(), interpolation="nearest")
+            _ax.imshow(np.ma.masked_equal(_fps[_k, _ry, _rx], 0), origin="lower", cmap=PRESSURE_CMAP, vmin=0, vmax=_fps.max(), interpolation="nearest")
             _ax.contour(_fps[0, _ry, _rx] > 0, [0.5], colors="r", linewidths=0.8)
             _ax.set_title("0 · template" if _k == 0 else str(_k), fontsize=8)
         else:

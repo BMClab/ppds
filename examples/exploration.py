@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
@@ -31,10 +31,12 @@ def _():
     import numpy as np
 
     from ppds import dataset as ds
+    from ppds.maps import pressure_colormap
     from ppds.playback import pressure_player
 
     ds.use_notebook(mo.cli_args().get("zenodo"), pressure_sample=True)
 
+    PRESSURE_CMAP = pressure_colormap()
     tasks = {
         "wc": "Comfortable walking",
         "ws": "Slow walking",
@@ -43,7 +45,7 @@ def _():
         "ss": "Quiet standing",
     }
     foot_names = {"L": "Left", "R": "Right"}
-    return ds, foot_names, mo, np, plt, pressure_player, tasks
+    return PRESSURE_CMAP, ds, foot_names, mo, np, plt, pressure_player, tasks
 
 
 @app.cell
@@ -260,7 +262,7 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(ds, feature, frames, hz, key, mo, np, plt, signal_styles, signals, step, trial_peak):
+def _(PRESSURE_CMAP, ds, feature, frames, hz, key, mo, np, plt, signal_styles, signals, step, trial_peak):
     mo.stop(not signals.value, mo.md("Select at least one signal to show the plot."))
     _series = feature.value
     _show_cop = feature.selected_key == "Centre of pressure"
@@ -288,7 +290,7 @@ def _(ds, feature, frames, hz, key, mo, np, plt, signal_styles, signals, step, t
         np.ma.masked_equal(_grid[_bottom:_top, _left:_right], 0),
         origin="lower",
         interpolation="nearest",
-        cmap="viridis",
+        cmap=PRESSURE_CMAP,
         vmin=0,
         extent=(np.array([_left, _right, _bottom, _top]) - 0.5) * _pitch,
     )
@@ -339,7 +341,7 @@ def _(ds, feature, frames, hz, key, mo, np, plt, signal_styles, signals, step, t
 
 
 @app.cell
-def footprint_plot(np, plt):
+def footprint_plot(PRESSURE_CMAP, np, plt):
     def peak_panels(images):
         """Plot positive pressure on a shared color scale with the same sensor spacing."""
         fig, axes = plt.subplots(
@@ -366,7 +368,7 @@ def footprint_plot(np, plt):
                 interpolation="nearest",
                 vmin=0,
                 vmax=peak,
-                cmap="viridis",
+                cmap=PRESSURE_CMAP,
             )
             ax.set(
                 title=title,

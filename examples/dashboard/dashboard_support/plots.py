@@ -3,17 +3,17 @@
 import numpy as np
 import plotly.graph_objects as go
 from dashboard_support.measurements import SIDES
-from matplotlib import colormaps
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, Normalize
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
 from ppds.dataset import CELL_CM
+from ppds.maps import pressure_colormap
 
 COLORS = {"L": "#d92323", "R": "#167c22"}
 HIGHLIGHT = "#6b43a0"
-PRESSURE = colormaps["turbo"].with_extremes(bad="#f3f4f4")
+PRESSURE = pressure_colormap()
 FOOTPRINT_SHADES = LinearSegmentedColormap.from_list(
     "footprint", ["#f2f2f2", "#bdbdbd"]
 )

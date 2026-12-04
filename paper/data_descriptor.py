@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo==0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 #     "matplotlib==3.11.2",
 #     "numpy==2.5.4",
 #     "pandas==3.1.0",
@@ -40,7 +40,7 @@ def _():
 
     from ppds import dataset as ds
     from ppds.contact_geometry import register_contact_peak
-    from ppds.maps import STRIKE_ONSET_N
+    from ppds.maps import STRIKE_ONSET_N, pressure_colormap
     from ppds.paths import local_data_dir
     from ppds.release_layout import REFERENCE
 
@@ -64,6 +64,7 @@ def _():
         pd,
         platform,
         plt,
+        pressure_colormap,
         register_contact_peak,
         shutil,
         tempfile,
@@ -122,8 +123,7 @@ def _(
     (`{metadata_sha256}`), which also fixes the checksum of every file it lists.
 
     Tables 1 and 2, Figures 1 and 2 and the participant-level results below are generated
-    from the full Zenodo deposit. Variants of Figures 1 and 2 that are not in the manuscript
-    are labelled as such. The technical validation cells repeat the calculations
+    from the full Zenodo deposit. The technical validation cells repeat the calculations
     from sensor readings, contact maps and mesh triangles. The final section summarises
     the study records behind the protocol settings and the sources for comparisons with other studies.
 
@@ -618,17 +618,14 @@ def _(io, mo, plt):
 
 
 @app.cell
-def _(foot_stacks, mpl, np, trial_peak):
+def _(foot_stacks, mpl, np, pressure_colormap, trial_peak):
     mean_peak_maps = {side: stack.mean(axis=0) for side, stack in foot_stacks.items()}
     highest_peak = max(
         trial_peak.max(), *(image.max() for image in mean_peak_maps.values())
     )
     pressure_norm = mpl.colors.Normalize(0, 50 * np.ceil(highest_peak / 50))
     # Use the blue-to-red span of turbo so low pressures remain visible in print.
-    pressure_cmap = mpl.colors.ListedColormap(
-        mpl.colormaps["turbo"](np.linspace(0.16, 0.92, 256)), name="pressure"
-    )
-    pressure_cmap.set_bad("#f4f4f4")
+    pressure_cmap = pressure_colormap()
     return mean_peak_maps, pressure_cmap, pressure_norm
 
 
@@ -920,7 +917,7 @@ def _(example_key, foot_stacks, force_passes, stride_forces):
         label = (
             "Figure 1"
             if footprints_3d
-            else "Figure 1, flat-map variant (not in the manuscript)"
+            else "Figure 1, flat-map variant"
         )
         surface = (
             " Surface height gives pressure at each sensor centre. Triangles join neighbouring "
@@ -1088,21 +1085,9 @@ def _(release):
     force_by_activity["peak_ratio"] = (
         force_by_activity.peak_force_N / force_by_activity.body_weight_N
     )
-    standing = (
-        force_by_activity.loc[force_by_activity.activity.eq("Quiet standing")]
-        .drop(columns=["activity", "trials", "peak_force_N", "peak_ratio"])
-        .reset_index(drop=True)
-    )
-    ratio_quantiles = standing.ratio.quantile(
-        [0, 0.25, 0.5, 0.75, 1], interpolation="linear"
-    )
-    within_ten_percent = int(standing.ratio.between(0.9, 1.1).sum())
     return (
         force_by_activity,
-        ratio_quantiles,
         standard_gravity,
-        standing,
-        within_ten_percent,
     )
 
 
@@ -1208,96 +1193,6 @@ def _(figure2_png, force_by_activity, mo, show_figure, standard_gravity):
                     "Participant-level values for all three activities": mo.ui.table(
                         force_by_activity.rename(columns={"ratio": "mean_ratio"}),
                         selection=None,
-                    )
-                }
-            ),
-        ]
-    )
-
-
-@app.cell
-def _(mpl, np, plot_style, plt, render_png, standing):
-    with mpl.rc_context(plot_style):
-        _fig, (_ax, _hist) = plt.subplots(
-            1, 2, figsize=(7.1, 2.68), gridspec_kw={"width_ratios": [1, 1]}
-        )
-        _fig.subplots_adjust(
-            left=0.115, right=0.975, bottom=0.235, top=0.86, wspace=0.35
-        )
-        _weight, _force, _ratio = (
-            standing.body_weight_N,
-            standing.mean_force_N,
-            standing.ratio,
-        )
-        _lo = np.floor(min(_weight.min(), _force.min()) / 100) * 100
-        _hi = np.ceil(max(_weight.max(), _force.max()) / 100) * 100
-        _ax.plot(
-            [_lo, _hi],
-            [_lo, _hi],
-            color="#6e7070",
-            linewidth=0.9,
-            ls="--",
-            label="Equality",
-        )
-        _ax.scatter(_weight, _force, s=12, color="#20617d", alpha=0.76, linewidth=0)
-        _ax.legend(frameon=False, loc="upper left", fontsize=7)
-        _ax.set(
-            xlim=(_lo, _hi),
-            ylim=(_lo, _hi),
-            xlabel="Body weight from scale (N)",
-            ylabel="Mean force from pressure (N)",
-        )
-        _bins = np.arange(
-            np.floor(_ratio.min() * 20) / 20,
-            np.ceil(_ratio.max() * 20) / 20 + 0.051,
-            0.05,
-        )
-        _hist.hist(
-            _ratio, bins=_bins, color="#58869a", edgecolor="white", linewidth=0.6
-        )
-        _hist.axvline(1, color="#292929", lw=1, ls="--")
-        _hist.set(
-            xlabel="Mean force / body weight",
-            ylabel="Participants",
-            xlim=(min(0.94, _ratio.min() - 0.035), max(1.06, _ratio.max() + 0.035)),
-        )
-        _ax.set_title("a   Standing force and body weight", loc="left", weight="bold")
-        _hist.set_title("b   Distribution of force ratios", loc="left", weight="bold")
-        standing_figure_png = render_png(_fig, 0.06)
-    return (standing_figure_png,)
-
-
-@app.cell(hide_code=True)
-def _(
-    mo,
-    ratio_quantiles,
-    show_figure,
-    standard_gravity,
-    standing,
-    standing_figure_png,
-    within_ten_percent,
-):
-    _q = ratio_quantiles
-    mo.vstack(
-        [
-            show_figure(
-                standing_figure_png,
-                "the quiet-standing variant of Figure 2",
-                f"""## Figure 2, quiet-standing variant (not in the manuscript). Quiet-standing force compared with scale-derived body weight
-
-        The quiet-standing ratios below are the ones reported in the manuscript text that cites Figure 2.
-        (a) Each point is one participant’s mean over all {standing.frames.unique().item()} frames.
-        Body weight equals measured mass times {standard_gravity} m/s². (b) Each
-        participant contributes one ratio. Dashed lines mark equality and a ratio of one.
-        The median was **{_q[0.5]:.3f}** (IQR **{_q[0.25]:.3f}–{_q[0.75]:.3f}**).
-        Ratios ranged from **{_q[0]:.3f} to {_q[1]:.3f}**.
-        **{within_ten_percent} of {len(standing)}** were within 10% of unity. Both panels include the highest ratio.""",
-                filename="ppds-figure-2-standing.png",
-            ),
-            mo.accordion(
-                {
-                    "Participant-level values behind Figure 2": mo.ui.table(
-                        standing, selection=None
                     )
                 }
             ),

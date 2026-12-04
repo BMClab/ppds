@@ -2,8 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.2",
-#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/5188514abd44cdda18863454b96541f932c0ab13/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "reader-data @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/reader_data-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/bea1df8ca97e04aa530acbcc914c01080b565122/notebook-assets/ppds-0.2.1-py3-none-any.whl",
 # ]
 # ///
 
@@ -25,8 +25,24 @@ def _():
     import pyarrow.parquet as pq
 
     from ppds.conversion import ascii_to_parquet, npz_to_parquet, parquet_to_npz
+    from ppds.maps import pressure_colormap
 
-    return Path, TemporaryDirectory, as_file, ascii_to_parquet, files, mo, np, npz_to_parquet, parquet_to_npz, plt, pq
+    PRESSURE_CMAP = pressure_colormap()
+
+    return (
+        PRESSURE_CMAP,
+        Path,
+        TemporaryDirectory,
+        as_file,
+        ascii_to_parquet,
+        files,
+        mo,
+        np,
+        npz_to_parquet,
+        parquet_to_npz,
+        plt,
+        pq,
+    )
 
 
 @app.cell(hide_code=True)
@@ -83,7 +99,7 @@ def export_npz(Path, TemporaryDirectory, ascii_tables, mo, parquet_to_npz, work)
 
 
 @app.cell
-def _(archives, ascii_tables, mo, np, picker, plt, pq, trials):
+def _(PRESSURE_CMAP, archives, ascii_tables, mo, np, picker, plt, pq, trials):
     _path = next(p for p in archives if p.name == picker.value)
     _row = trials.iloc[archives.index(_path)]
     with np.load(_path, allow_pickle=False) as _archive:
@@ -94,9 +110,9 @@ def _(archives, ascii_tables, mo, np, picker, plt, pq, trials):
     _y0, _y1 = max(0, _y.min() - 3), min(_peak.shape[0], _y.max() + 4)
     _x0, _x1 = max(0, _x.min() - 3), min(_peak.shape[1], _x.max() + 4)
     _fig, _ax = plt.subplots(figsize=(7, 2.6), layout="constrained")
-    _image = _ax.imshow(_peak[_y0:_y1, _x0:_x1].T, origin="upper",
+    _image = _ax.imshow(np.ma.masked_equal(_peak[_y0:_y1, _x0:_x1].T, 0), origin="upper",
                         extent=(_y0 - 0.5, _y1 - 0.5, _x1 - 0.5, _x0 - 0.5),
-                        interpolation="nearest", cmap="viridis", vmin=0)
+                        interpolation="nearest", cmap=PRESSURE_CMAP, vmin=0)
     _ax.set(xlabel="Along the walkway · y (sensor)", ylabel="Across · x (sensor)")
     _fig.colorbar(_image, ax=_ax, label="Peak pressure (N/cm²)")
     mo.vstack([
