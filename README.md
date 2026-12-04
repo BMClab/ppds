@@ -33,9 +33,23 @@ PPDS is built to be explored and run interactively—in the browser, in a cloud 
 - **[Interactive plantar pressure dashboard](examples/dashboard/dashboard.html)** — explore one pass or compare all recorded trials for a subject and condition in the browser (download the HTML file and open it with an internet connection, or run locally with `uv run --locked marimo run examples/dashboard/dashboard.py`).
 - **[Data Descriptor manuscript notebook](https://bmclab.github.io/ppds/paper/data_descriptor.html)** — view the saved participant summaries, tables, figures and technical validation from the 1.1.1 release without running code, or reproduce everything locally from [paper/data_descriptor.py](paper/data_descriptor.py) with `uv run --locked marimo edit paper/data_descriptor.py` (the full run takes several minutes).
 
-### Run locally or in Python
+### Install and run locally
 
-Run the trial explorer locally against the full Zenodo release:
+Requires Python 3.12 or newer.
+
+**Install the toolkit into an existing Python environment** (for scripts, Jupyter, or Google Colab—no clone required):
+
+```bash
+# With pip (latest main branch, or append @v0.2.1 for a tagged release)
+python -m pip install git+https://github.com/BMClab/ppds.git
+
+# With uv in another project
+uv add git+https://github.com/BMClab/ppds.git
+```
+
+> **Note:** PPDS is not published on PyPI—`pip install ppds` installs an unrelated project. The underlying release reader ([`readdata`](https://pypi.org/project/readdata/)) is installed automatically from PyPI.
+
+**Or clone the repository** to run the example notebooks and reproduce the Data Descriptor locally:
 
 ```bash
 git clone https://github.com/BMClab/ppds.git
@@ -44,7 +58,9 @@ uv sync --locked
 uv run marimo run examples/exploration.py
 ```
 
-Or read a comfortable-walking trial, its pressure features and its peak-pressure map directly in Python ([Python API](src/ppds/README.md)):
+From a local checkout with pip instead of `uv`, run `python -m pip install .`.
+
+**Read trials directly in Python** ([Python API](src/ppds/README.md)):
 
 ```python
 from ppds import dataset as ds
@@ -54,7 +70,7 @@ frames = ds.pressure_features("s031", "wc", 1)
 peak = ds.peak_image("s031", "wc", 1)
 ```
 
-For offline analysis, download the nine files from [Zenodo](https://doi.org/10.5281/zenodo.24544934) (479 MB total) and keep `scans.zip` intact. Set `PPDS_DATA` to the directory containing `metadata.json` or call `ds.use_local(directory)`. With pip, install directly from GitHub (`python -m pip install git+https://github.com/BMClab/ppds.git`) or from a checkout (`python -m pip install .`). PPDS is not published on PyPI, and `pip install ppds` installs an unrelated project.
+For offline analysis, download the nine files from [Zenodo](https://doi.org/10.5281/zenodo.24544934) (479 MB total) and keep `scans.zip` intact. Set `PPDS_DATA` to the directory containing `metadata.json` or call `ds.use_local(directory)`.
 
 ## Coverage
 
