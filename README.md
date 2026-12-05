@@ -40,7 +40,7 @@ Requires Python 3.12 or newer.
 **Install the toolkit into an existing Python environment** (for scripts, Jupyter, or Google Colab—no clone required):
 
 ```bash
-# With pip (latest main branch, or append @v0.2.1 for a tagged release)
+# With pip (latest main branch, or append @v0.3.0 for a tagged release)
 python -m pip install git+https://github.com/BMClab/ppds.git
 
 # With uv in another project
@@ -96,6 +96,6 @@ Cite the manuscript and dataset when you use the recordings or derived data. If 
 
 - **Manuscript** — Fukuchi, R. K., Fukuchi, C. A., & Duarte, M. (2026). *Barefoot plantar pressure in gait and standing, and three-dimensional foot scans of 95 adults*. Manuscript submitted for publication.
 - **Dataset** — Fukuchi, R., Fukuchi, C., & Duarte, M. (2026). *PPDS: plantar pressure data set* (v1.1.1). Zenodo. [10.5281/zenodo.24544934](https://doi.org/10.5281/zenodo.24544934)
-- **Software** — Duarte, M., & Fukuchi, R. K. (2026). *Python toolkit and example notebooks for the plantar pressure data set (PPDS)* (v0.2.1). Zenodo. [10.5281/zenodo.24490656](https://doi.org/10.5281/zenodo.24490656)
+- **Software** — Duarte, M., & Fukuchi, R. K. (2026). *Python toolkit and example notebooks for the plantar pressure data set (PPDS)* (v0.3.0). Zenodo. [10.5281/zenodo.24490656](https://doi.org/10.5281/zenodo.24490656)
 
 The software DOI resolves to the latest release. The Zenodo page lists the DOI of each version.
