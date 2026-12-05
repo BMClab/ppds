@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #     "marimo==0.25.2",
-#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/e2b7c2f4fde946c7fb06b0c0dc3b312168b7f821/notebook-assets/ppds-0.2.1-py3-none-any.whl",
+#     "ppds @ https://raw.githubusercontent.com/BMClab/ppds/7e93e302546a0e85209307c5fae8432cf3a36280/notebook-assets/ppds-0.3.0-py3-none-any.whl",
 #     "matplotlib==3.11.2",
 #     "numpy==2.5.4",
 #     "pandas==3.1.0",
@@ -135,7 +135,7 @@ def _(
     `uv run --locked marimo export html paper/data_descriptor.py -o paper/data_descriptor.html`.
 
     [Versioned dataset](https://doi.org/10.5281/zenodo.24544934) ·
-    [Software release v0.2.1](https://github.com/BMClab/ppds/releases/tag/v0.2.1)
+    [Software release v0.3.0](https://github.com/BMClab/ppds/releases/tag/v0.3.0)
 
     ## A notebook-first approach to reproducible research
 
@@ -1551,10 +1551,10 @@ def _(mo):
     opinion 1.417.054, 21 February 2016. The study team records written consent for
     public sharing of coded measurements and meshes. FAPESP grant 2015/14810-0 supported
     the study. Dataset 1.1.1 is available under CC0 1.0. The MIT-licensed
-    toolkit 0.2.1 requires Python ≥3.12. The software release includes this manuscript
+    toolkit 0.3.0 requires Python ≥3.12. The software release includes this manuscript
     notebook, 11 standalone example notebooks and a participant dashboard.
     [Dataset record](https://doi.org/10.5281/zenodo.24544934) ·
-    [Software record](https://github.com/BMClab/ppds/releases/tag/v0.2.1)
+    [Software record](https://github.com/BMClab/ppds/releases/tag/v0.3.0)
 
     **Other cohorts.** The following numbers are attributed to their study publications.
     They provide context for comparisons across barefoot tasks, sensor geometry and
