@@ -1,12 +1,13 @@
 """Run PPDS release integration tests against local files and a range-capable HTTP mirror."""
 
-import http.server
+import json
 import os
-import re
-import threading
+import subprocess
+import sys
 from collections import Counter
 from contextlib import contextmanager
-from urllib.parse import unquote, urlsplit
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 import readdata.release
@@ -14,10 +15,23 @@ import readdata.release
 from ppds import dataset
 from ppds.paths import local_data_dir
 
+_SERVER_SCRIPT = r"""
+import http.server
+import json
+import re
+import sys
+import threading
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+state_dir = Path(sys.argv[1])
+files = {name: Path(path) for name, path in json.loads((state_dir / "files.json").read_text()).items()}
+chunked_file = state_dir / "chunked.json"
+log_file = state_dir / "events.jsonl"
+log_lock = threading.Lock()
+
 
 class RangeHandler(http.server.BaseHTTPRequestHandler):
-    """Static HTTP fixture supporting bytes=a-b, a-, and -n, with per-file counters."""
-
     def log_message(self, *args):
         pass
 
@@ -32,7 +46,7 @@ class RangeHandler(http.server.BaseHTTPRequestHandler):
         zenodo = re.fullmatch(r"api/records/[0-9]+/files/([^/]+)/content", name)
         if zenodo:
             name = zenodo.group(1)
-        path = self.server.files.get(name)
+        path = files.get(name)
         if path is None:
             self.send_error(404)
             return
@@ -51,37 +65,98 @@ class RangeHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_response(200)
         self.send_header("Accept-Ranges", "bytes")
-        if body or name not in self.server.chunked_head:
+        chunked = set(json.loads(chunked_file.read_text())) if chunked_file.is_file() else set()
+        if body or name not in chunked:
             self.send_header("Content-Length", str(end - start + 1))
         self.end_headers()
         if body:
             remaining = end - start + 1
-            with self.server.counter_lock:
-                self.server.sent[name] += remaining
-                self.server.ranges[name] += int(bool(match))
+            with log_lock, log_file.open("a", encoding="utf-8") as log:
+                log.write(json.dumps([name, remaining, int(bool(match))]) + "\n")
+                log.flush()
             with path.open("rb") as stream:
                 stream.seek(start)
                 while remaining:
                     chunk = stream.read(min(remaining, 256 * 1024))
-                    self.wfile.write(chunk)
+                    try:
+                        self.wfile.write(chunk)
+                    except BrokenPipeError:
+                        return
                     remaining -= len(chunk)
+
+
+with http.server.ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler) as server:
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
+"""
+
+
+class _PersistedSet(set):
+    def __init__(self, path: Path):
+        super().__init__()
+        self._path = path
+        self._flush()
+
+    def _flush(self):
+        self._path.write_text(json.dumps(sorted(self)), encoding="utf-8")
+
+    def add(self, value):
+        super().add(value)
+        self._flush()
+
+
+class _ServerStats:
+    """Expose request counters and chunked-HEAD flags for the child HTTP range server."""
+
+    def __init__(self, state_dir: Path):
+        self._log = state_dir / "events.jsonl"
+        self.chunked_head = _PersistedSet(state_dir / "chunked.json")
+
+    def _counts(self):
+        sent, ranges = Counter(), Counter()
+        if self._log.is_file():
+            for line in self._log.read_text(encoding="utf-8").splitlines():
+                name, nbytes, is_range = json.loads(line)
+                sent[name] += nbytes
+                ranges[name] += is_range
+        return sent, ranges
+
+    @property
+    def sent(self):
+        return self._counts()[0]
+
+    @property
+    def ranges(self):
+        return self._counts()[1]
 
 
 @contextmanager
 def range_server(files):
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler) as server:
-        server.files = files
-        server.chunked_head = set()
-        server.sent = Counter()
-        server.ranges = Counter()
-        server.counter_lock = threading.Lock()
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+    # Run the range mirror in a child process so DuckDB 1.5.x builds that hold the GIL
+    # during httpfs binding never deadlock against an in-process Python server thread.
+    with TemporaryDirectory() as temp:
+        state_dir = Path(temp)
+        (state_dir / "files.json").write_text(
+            json.dumps({name: str(path) for name, path in files.items()}),
+            encoding="utf-8",
+        )
+        stats = _ServerStats(state_dir)
+        proc = subprocess.Popen(
+            [sys.executable, "-c", _SERVER_SCRIPT, str(state_dir)],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
         try:
-            yield f"http://127.0.0.1:{server.server_address[1]}/", server
+            assert proc.stdout is not None
+            port = int(proc.stdout.readline().strip())
+            yield f"http://127.0.0.1:{port}/", stats
         finally:
-            server.shutdown()
-            thread.join()
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
 
 
 @pytest.fixture(scope="session")
