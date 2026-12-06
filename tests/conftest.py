@@ -1,6 +1,7 @@
 """Run PPDS release integration tests against local files and a range-capable HTTP mirror."""
 
 import http.server
+import os
 import re
 import threading
 from collections import Counter
@@ -87,7 +88,10 @@ def range_server(files):
 def data_root():
     root = local_data_dir()
     if not any((root / name).exists() for name in ("metadata.json", "trials.parquet", "pressure.parquet", "scans.zip")):
-        pytest.skip("requires a prepared PPDS release (set PPDS_DATA to its directory)")
+        message = "requires a prepared PPDS release (set PPDS_DATA to its directory)"
+        if os.environ.get("PPDS_REQUIRE_DATA", "").strip().lower() in {"1", "true", "yes"}:
+            pytest.fail(f"PPDS_REQUIRE_DATA is set, but {message}")
+        pytest.skip(message)
     return root
 
 

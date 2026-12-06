@@ -91,3 +91,13 @@ def test_pressure_sample_matches_digest_and_git_pin():
     with sample.open("rb") as stream:
         assert hashlib.file_digest(stream, "sha256").hexdigest() == _browser_sample.SHA256
     check_git_pin(_browser_sample.SOURCE, sample)
+
+
+def test_browser_pressure_sample_rebuilds_byte_identically(data_root, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from scripts import build_browser_sample
+
+    rebuilt = tmp_path / "pressure-sample.zip"
+    build_browser_sample.build(data_root, rebuilt)
+    with rebuilt.open("rb") as stream:
+        assert hashlib.file_digest(stream, "sha256").hexdigest() == _browser_sample.SHA256

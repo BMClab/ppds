@@ -6,10 +6,11 @@ import json
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pyarrow.parquet as pq
 from readdata import Release
 
-from ppds import dataset
+from ppds import contact_geometry, dataset
 from ppds.maps import STRIKE_ONSET_N
 from ppds.paths import local_data_dir
 from ppds.release_layout import (
@@ -304,6 +305,107 @@ def verify_maps(con):
         raise ValueError(f"Standing map mismatch in {invalid} sensor cells")
 
 
+def verify_curation(con, manifest):
+    """Verify the 1.1.1 curation rules: zero gait edge readings and recorded exclusions."""
+    edge_gait = con.execute(
+        f"""
+        SELECT count(*)
+        FROM pressure p JOIN trials t USING (trial_id)
+        WHERE t.condition != 'ss'
+          AND (p.x IN (0, {dataset.NCOLS - 1}) OR p.y IN (0, {LAST_ROW}))
+        """
+    ).fetchone()[0]
+    if edge_gait:
+        raise ValueError(
+            f"Found {edge_gait} gait sensor readings on outermost platform edges"
+        )
+    excluded = manifest.get("gait_contacts", {}).get("excluded")
+    if excluded is None:
+        return
+    for entry in excluded:
+        row = con.execute(
+            "SELECT subject, condition, trial FROM trials WHERE trial_id = ?",
+            [entry["trial_id"]],
+        ).fetchone()
+        expected = (entry["subject"], entry["condition"], entry["trial"])
+        if row != expected:
+            raise ValueError(
+                f"Excluded contact entry for trial_id {entry['trial_id']} disagrees with trials table"
+            )
+        if entry.get("reason") == "recording started during stance":
+            frame0 = con.execute(
+                "SELECT count(*) FROM pressure WHERE trial_id = ? AND side = ? AND frame = 0",
+                [entry["trial_id"], entry["side"]],
+            ).fetchone()[0]
+            if frame0:
+                raise ValueError(
+                    f"Excluded entry-stance contact still has frame-0 load in trial_id {entry['trial_id']}"
+                )
+        if "start_frame" in entry and "stop_frame" in entry:
+            remaining = con.execute(
+                """
+                SELECT count(*) FROM pressure
+                WHERE trial_id = ? AND side = ? AND frame >= ? AND frame < ?
+                """,
+                [entry["trial_id"], entry["side"], entry["start_frame"], entry["stop_frame"]],
+            ).fetchone()[0]
+            if remaining:
+                raise ValueError(
+                    f"Excluded contact interval still contains readings in trial_id {entry['trial_id']}"
+                )
+
+
+def verify_footprint_pixels(con, *, sample_groups=None):
+    """Re-register walking footprints from contact_maps and compare pixel-for-pixel."""
+    cells = con.execute("""
+        SELECT t.subject, t.condition, c.side, t.trial, c.trial_id, c.contact, m.y, m.x, m.peak_pressure
+        FROM contacts c JOIN trials t USING (trial_id) JOIN contact_maps m USING (trial_id, contact)
+        WHERE t.condition IN ('ws', 'wc', 'wf')
+        ORDER BY t.subject, t.condition, c.side, t.trial, c.contact
+    """).df()
+    stored = con.execute("""
+        SELECT subject, condition, side, footprint, y, x, value, trial_id, contact
+        FROM footprints
+        ORDER BY subject, condition, side, footprint, y, x
+    """).df()
+    allowed = None if sample_groups is None else set(sample_groups)
+    stored_groups = {
+        key: grp for key, grp in stored.groupby(["subject", "condition", "side"], sort=False)
+    }
+    checked = 0
+    for key, group in cells.groupby(["subject", "condition", "side"], sort=True):
+        if allowed is not None and key not in allowed:
+            continue
+        images, links = [], []
+        for (_trial, contact), contact_cells in group.groupby(["trial", "contact"], sort=True):
+            peak = np.zeros((dataset.NROWS, dataset.NCOLS))
+            peak[contact_cells.y.to_numpy(), contact_cells.x.to_numpy()] = (
+                contact_cells.peak_pressure.to_numpy()
+            )
+            images.append(peak)
+            links.append((int(contact_cells.trial_id.iloc[0]), int(contact)))
+        template = contact_geometry.register_contact_peak(images[0])
+        registered = [template] + [
+            contact_geometry.register_contact_peak(image, template) for image in images[1:]
+        ]
+        expected_grid = np.zeros((len(registered), dataset.NROWS, dataset.NCOLS))
+        for idx, image in enumerate(registered):
+            expected_grid[idx] = np.where(image > 0, image, 0.0)
+        actual_df = stored_groups.get(key)
+        if actual_df is None:
+            raise ValueError(f"Missing stored footprints for group {key!r}")
+        actual_grid = np.zeros_like(expected_grid)
+        actual_grid[
+            actual_df["footprint"].to_numpy(),
+            actual_df["y"].to_numpy(),
+            actual_df["x"].to_numpy(),
+        ] = actual_df["value"].to_numpy()
+        if not np.allclose(actual_grid, expected_grid, rtol=0, atol=1e-12):
+            raise ValueError(f"Footprint pixel mismatch in group {key!r}")
+        checked += len(registered)
+    return checked
+
+
 def verify_anatomical_sides(con, *, allowed_swaps=KNOWN_SWAPPED_TRIAL_IDS):
     """Flag trials where at least 75% of testable contacts contradict their anatomical arch side."""
     rows = con.execute("""
@@ -339,7 +441,7 @@ def verify_anatomical_sides(con, *, allowed_swaps=KNOWN_SWAPPED_TRIAL_IDS):
     return sorted(flagged)
 
 
-def verify(data, *, qc=False):
+def verify(data, *, qc=False, footprints=False):
     data = data.resolve()
     source = Release.local(data)
     manifest = source.metadata
@@ -358,6 +460,18 @@ def verify(data, *, qc=False):
             raise ValueError(
                 f"Excluded file in the release directory: {relative}"
             )
+    expected_files = {(data / "metadata.json").resolve()} | {
+        Path(source.resource_location(name)).resolve() for name in resources
+    }
+    stray = sorted(
+        p.relative_to(data).as_posix()
+        for p in data.rglob("*")
+        if p.is_file() and p.resolve() not in expected_files
+    )
+    if stray:
+        raise ValueError(
+            f"Unexpected files not listed in metadata.json: {', '.join(stray)}"
+        )
     for name, resource in resources.items():
         path = Path(source.resource_location(name))
         with path.open("rb") as stream:
@@ -398,11 +512,13 @@ def verify(data, *, qc=False):
                 coalesce(abs(actual - expected) <= 1e-8, actual IS NULL AND expected IS NULL)
         """)
         pressure_moments(con, resources["pressure"]["rows"])
+        verify_curation(con, manifest)
         verify_frames(con)
         verify_contacts(con)
         verify_strike_index(con)
         verify_maps(con)
         verify_footprints(con)
+        verified_footprints = verify_footprint_pixels(con) if footprints else None
         swapped_trials = verify_anatomical_sides(con) if qc else None
         gait_trials, walking, running = con.execute("""
             SELECT count(DISTINCT trial_id), count(*) FILTER (WHERE condition IN ('ws', 'wc', 'wf')),
@@ -437,6 +553,8 @@ def verify(data, *, qc=False):
             condition: unknown for condition, _, unknown in sides
         },
     }
+    if verified_footprints is not None:
+        result["verified_footprint_images"] = verified_footprints
     if swapped_trials is not None:
         result["known_swapped_side_trials"] = swapped_trials
     return result
@@ -446,11 +564,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=local_data_dir(),
                         help="Release directory (default: PPDS_DATA, then data/).")
+    parser.add_argument("--footprints", action="store_true",
+                        help="Re-register walking footprints from contact_maps and verify pixel values.")
     parser.add_argument("--qc", action="store_true",
                         help="Run anatomical L/R side-consistency quality checks.")
     args = parser.parse_args(argv)
     data = args.data.resolve()
-    print(json.dumps({"data_dir": str(data), **verify(data, qc=args.qc)}, indent=2))
+    print(
+        json.dumps(
+            {"data_dir": str(data), **verify(data, qc=args.qc, footprints=args.footprints)},
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -78,8 +78,8 @@ def resources(tmp_path):
     pressure = {
         "trial_id": [0, 1],
         "frame": [0, 1],
-        "y": [0, 0],
-        "x": [0, 0],
+        "y": [10, 10],
+        "x": [10, 10],
         "value": [1, 1],
         "side": ["L", "R"],
     }
@@ -89,7 +89,7 @@ def resources(tmp_path):
         frames["grf_z" + side] = [8.469**2 / 1000 if active else 0 for active in loaded]
         for axis in ("x", "y"):
             frames["cop_" + axis + side] = [
-                0.0 if active else None for active in loaded
+                10 * 8.469 if active else None for active in loaded
             ]
         frames["contact_area" + side] = [
             8.469**2 / 100 if active else 0 for active in loaded
@@ -106,16 +106,16 @@ def resources(tmp_path):
         "peak_grf_z": [8.469**2 / 1000] * 2,
         "vertical_impulse": [8.469**2 / 100000] * 2,
         "max_contact_area": [8.469**2 / 100] * 2,
-        "contact_y_min": [0.0] * 2,
-        "contact_y_max": [0.0] * 2,
-        # The single loaded row spans [-0.5, 0.5], so its center lies halfway along the footprint.
+        "contact_y_min": [10 * 8.469] * 2,
+        "contact_y_max": [10 * 8.469] * 2,
+        # The single loaded row spans [9.5, 10.5], so its center lies halfway along the footprint.
         "strike_index": [0.5] * 2,
     }
     contact_maps = {
         "trial_id": [0, 1],
         "contact": [1, 1],
-        "y": [0, 0],
-        "x": [0, 0],
+        "y": [10, 10],
+        "x": [10, 10],
         "peak_pressure": [1, 1],
         "pressure_time_integral": [0.01] * 2,
     }
@@ -125,8 +125,8 @@ def resources(tmp_path):
         "condition": ["wc"] * 2,
         "side": ["L", "R"],
         "footprint": [0] * 2,
-        "y": [0] * 2,
-        "x": [0] * 2,
+        "y": [10] * 2,
+        "x": [10] * 2,
         "value": [1.0] * 2,
         "trial_id": [0, 1],
         "contact": [1, 1],
@@ -470,7 +470,7 @@ def test_cohort_accepts_changed_measurement_count_when_physical_tables_agree(
     # Add a second, adjacent sensor to the left-foot contact of the first trial.
     changes = {}
     pressure = pq.read_table(tmp_path / "pressure.parquet")
-    cell = replace_values(pressure.slice(0, 1), "x", [1])
+    cell = replace_values(pressure.slice(0, 1), "x", [11])
     changes["pressure"] = pa.concat_tables([pressure, cell])
     trials = pq.read_table(tmp_path / "trials.parquet")
     changes["trials"] = replace_values(trials, "n_cells", [2, 1])
@@ -479,7 +479,7 @@ def test_cohort_accepts_changed_measurement_count_when_physical_tables_agree(
     for side in ("", "_left"):
         rows[0]["grf_z" + side] *= 2
         rows[0]["contact_area" + side] *= 2
-        rows[0]["cop_x" + side] = 8.469 / 2
+        rows[0]["cop_x" + side] = 10.5 * 8.469
     changes["pressure_features"] = pa.Table.from_pylist(rows, schema=frames.schema)
     contacts = pq.read_table(tmp_path / resources["contacts"]["zenodo_filename"])
     rows = contacts.to_pylist()
@@ -487,7 +487,7 @@ def test_cohort_accepts_changed_measurement_count_when_physical_tables_agree(
         rows[0][column] *= 2
     changes["contacts"] = pa.Table.from_pylist(rows, schema=contacts.schema)
     maps = pq.read_table(tmp_path / resources["contact_maps"]["zenodo_filename"])
-    changes["contact_maps"] = pa.concat_tables([maps.slice(0, 1), replace_values(maps.slice(0, 1), "x", [1]), maps.slice(1)])
+    changes["contact_maps"] = pa.concat_tables([maps.slice(0, 1), replace_values(maps.slice(0, 1), "x", [11]), maps.slice(1)])
     for name, table in changes.items():
         resource = resources[name]
         path = tmp_path / resource["zenodo_filename"]
@@ -599,3 +599,43 @@ def test_anatomical_side_check_on_published_1_1_1_flags_exact_four_trials(data_r
     with Release.local(data_root).connect(("contacts", "contact_maps")) as con:
         flagged = verify_anatomical_sides(con)
     assert flagged == sorted(KNOWN_SWAPPED_TRIAL_IDS) == [514, 520, 841, 916]
+
+
+@pytest.mark.parametrize(("column", "edge"), [("x", 0), ("x", 63), ("y", 0), ("y", 352)])
+def test_verifier_rejects_gait_readings_on_platform_edges(tmp_path, resources, verifier, column, edge):
+    path = tmp_path / "pressure.parquet"
+    table = replace_values(pq.read_table(path), column, [edge, 10])
+    pq.write_table(table, path)
+    resources["pressure"].update(file_info(path))
+    write_manifest(tmp_path, resources)
+    with pytest.raises(ValueError, match="outermost platform edges"):
+        verifier(tmp_path)
+
+
+def test_verifier_rejects_unlisted_stray_files(tmp_path, resources, verifier):
+    (tmp_path / "scratch.tmp").write_text("stray")
+    with pytest.raises(ValueError, match="not listed in metadata.json"):
+        verifier(tmp_path)
+
+
+def test_footprint_pixel_verifier_catches_tampering_and_matches_published_sample(data_root, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from readdata import Release
+
+    from scripts.verify_release import verify_footprint_pixels
+
+    sample = [("s001", "wc", "L"), ("s022", "ws", "R"), ("s084", "wc", "R")]
+    with Release.local(data_root).connect(("trials", "contacts", "contact_maps", "footprints")) as con:
+        checked = verify_footprint_pixels(con, sample_groups=sample)
+        assert checked > 0
+        # Halve one non-peak pixel in s001 wc L footprint 0 and verify it is caught.
+        con.execute("CREATE TEMP TABLE tampered AS SELECT * FROM footprints WHERE subject = 's001' AND condition = 'wc' AND side = 'L'")
+        con.execute("""
+            UPDATE tampered
+            SET value = value * 0.5
+            WHERE footprint = 0 AND value < (SELECT max(value) FROM tampered WHERE footprint = 0)
+        """)
+        con.execute("DROP VIEW footprints")
+        con.execute("CREATE VIEW footprints AS SELECT * FROM tampered")
+        with pytest.raises(ValueError, match="Footprint pixel mismatch"):
+            verify_footprint_pixels(con, sample_groups=[("s001", "wc", "L")])

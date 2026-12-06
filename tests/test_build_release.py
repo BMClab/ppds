@@ -31,3 +31,20 @@ def test_build_refuses_to_write_into_its_input(tmp_path, output):
     result = subprocess.run([sys.executable, SCRIPT, tmp_path, tmp_path / output], capture_output=True, text=True,
                             check=False)
     assert result.returncode and "separate from the 1.0.0 input" in result.stderr
+
+
+def test_build_refuses_nonempty_output_and_leaves_no_partial_files(tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    nonempty = tmp_path / "out_nonempty"
+    nonempty.mkdir()
+    (nonempty / "stale.parquet").write_bytes(b"old")
+    result = subprocess.run([sys.executable, SCRIPT, source, nonempty], capture_output=True, text=True, check=False)
+    assert result.returncode and "must be new or empty" in result.stderr
+    assert (nonempty / "stale.parquet").read_bytes() == b"old"
+
+    fresh = tmp_path / "out_fresh"
+    result = subprocess.run([sys.executable, SCRIPT, source, fresh], capture_output=True, text=True, check=False)
+    assert result.returncode
+    assert not fresh.exists()
+    assert not list(tmp_path.glob("*.partial-*"))

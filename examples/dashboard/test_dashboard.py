@@ -1,5 +1,6 @@
 """Check dashboard selection scope against PPDS 1.1.1 measurements."""
 
+import os
 import re
 from urllib.parse import unquote
 
@@ -34,7 +35,10 @@ def measurements():
     root = local_data_dir()
     release_files = ("metadata.json", "trials.parquet", "pressure.parquet", "scans.zip")
     if not any((root / name).exists() for name in release_files):
-        pytest.skip("requires a prepared PPDS release (set PPDS_DATA to its directory)")
+        message = "requires a prepared PPDS release (set PPDS_DATA to its directory)"
+        if os.environ.get("PPDS_REQUIRE_DATA", "").strip().lower() in {"1", "true", "yes"}:
+            pytest.fail(f"PPDS_REQUIRE_DATA is set, but {message}")
+        pytest.skip(message)
     ds.use_local(root)
     return measurements
 

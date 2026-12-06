@@ -15,7 +15,7 @@ PPDS 1.1.1 corrects 1.0.0 and adds derived tables:
 Walking footprints are registered again with the 1.0.0 procedure; groups that
 lost no contact keep their 1.0.0 images. The scan archive is byte-identical to
 1.0.0. The output directory uses the flat Zenodo filenames and receives a new
-metadata.json.
+metadata.json. Building the full release takes about 90–120 s and ~8 GB RAM.
 
     uv run --locked python scripts/build_release_1_1_1.py /path/to/1.0.0 /path/to/1.1.1
 """
@@ -27,6 +27,7 @@ import json
 import shutil
 from importlib.resources import files
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import duckdb
 import numpy as np
@@ -394,9 +395,22 @@ def build(data, output):
     data, output = Path(data).resolve(), Path(output).resolve()
     if output == data or output.is_relative_to(data) or data.is_relative_to(output):
         raise ValueError("Write PPDS 1.1.1 to a directory separate from the 1.0.0 input")
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise FileExistsError(f"Output directory must be new or empty: {output}")
     source = Release.local(data)
     check_inputs(source)
-    output.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent, prefix=f".{output.name}.partial-") as temp:
+        stage = Path(temp) / "release"
+        stage.mkdir()
+        release = _build_into(source, stage)
+        if output.exists():
+            output.rmdir()
+        stage.rename(output)
+    return release
+
+
+def _build_into(source, output):
     built = {}
     paths = {name: Path(source.resource_location(name)) for name in BASE["resources"]}
 
