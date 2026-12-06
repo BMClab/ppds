@@ -618,6 +618,23 @@ def test_verifier_rejects_unlisted_stray_files(tmp_path, resources, verifier):
         verifier(tmp_path)
 
 
+def test_verifier_allow_extracted_permits_guide_and_exact_scans_only(tmp_path, resources, verifier):
+    # Guide and exact extracted scan fail strict mode, pass with allow_extracted=True.
+    (tmp_path / "README.md").write_bytes((ROOT / "data" / "README.md").read_bytes())
+    with zipfile.ZipFile(tmp_path / "scans.zip") as archive:
+        member = "scans/s001l_foot.stl"
+        extracted = tmp_path / member
+        extracted.parent.mkdir(parents=True, exist_ok=True)
+        extracted.write_bytes(archive.read(member))
+    with pytest.raises(ValueError, match="not listed in metadata.json"):
+        verifier(tmp_path)
+    assert verifier(tmp_path, allow_extracted=True)["verified"]
+    # Modifying the extracted STL fails even with allow_extracted=True.
+    extracted.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="differs from scans.zip"):
+        verifier(tmp_path, allow_extracted=True)
+
+
 def test_footprint_pixel_verifier_catches_tampering_and_matches_published_sample(data_root, monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT))
     from readdata import Release

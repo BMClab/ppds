@@ -73,14 +73,16 @@ jobs:
         run: uv run --locked pytest -q
       - name: Build the site and execute the examples
         run: uv run --locked python scripts/build_pages.py
-      # Note: Chrome browser checks stream participant, scan and dashboard tables from live
-      # Zenodo record 24544934, so a Zenodo outage will fail this step until Zenodo recovers.
+      # Serve verified Zenodo 24544934 files from .pages-data so browser checks test the
+      # full HTTP byte-range reader without failing on transient Zenodo outages or rate limits.
       - name: Exercise all published WASM examples and the dashboard in Chrome
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            uv run --no-project --locked --script scripts/check_browser_examples.py _site --checkout-assets notebook-assets
+            uv run --no-project --locked --script scripts/check_browser_examples.py _site \
+              --checkout-assets notebook-assets --zenodo-mirror "$PPDS_DATA"
           else
-            uv run --no-project --locked --script scripts/check_browser_examples.py _site
+            uv run --no-project --locked --script scripts/check_browser_examples.py _site \
+              --zenodo-mirror "$PPDS_DATA"
           fi
       - name: Upload the site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

@@ -93,20 +93,38 @@ def _(
     package_version,
     platform,
     zenodo_record,
+    zipfile,
 ):
     _download_mb = sum(s["bytes"] for s in REFERENCE["resources"].values()) / 1e6
     # Record when and from which source these outputs were generated.
     _started = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     _source_sha256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    _pkg_root = Path(ds.__file__).resolve().parent
+    _imported_py = {
+        f"ppds/{p.relative_to(_pkg_root).as_posix()}": p.read_bytes()
+        for p in sorted(_pkg_root.rglob("*.py"))
+    }
+    _pkg_hash = hashlib.sha256()
+    for _rel, _payload in _imported_py.items():
+        _pkg_hash.update(_rel.encode() + b"\0" + _payload + b"\0")
     _wheel = (
         Path(__file__).resolve().parents[1]
         / "notebook-assets"
         / f"ppds-{package_version('ppds')}-py3-none-any.whl"
     )
+    _wheel_matches = False
+    if _wheel.is_file():
+        with zipfile.ZipFile(_wheel) as _zf:
+            _wheel_py = {
+                n: _zf.read(n)
+                for n in sorted(_zf.namelist())
+                if n.startswith("ppds/") and n.endswith(".py")
+            }
+        _wheel_matches = _wheel_py == _imported_py
     _build_id = (
         f"wheel SHA-256 `{hashlib.sha256(_wheel.read_bytes()).hexdigest()[:12]}`"
-        if _wheel.is_file()
-        else f"module SHA-256 `{hashlib.sha256(Path(ds.__file__).read_bytes()).hexdigest()[:12]}`"
+        if _wheel_matches
+        else f"source SHA-256 `{_pkg_hash.hexdigest()[:12]}`"
     )
     _versions = ", ".join(
         f"{name} {package_version(name)}"

@@ -223,6 +223,30 @@ def npz_to_parquet(files, destination, *, sampling_rate_hz=None, units=None):
     )
 
 
+def _declared_pressure_unit(source):
+    """Read any declared pressure_unit metadata from the pressure Parquet schema."""
+    units = set()
+    if isinstance(source, Release) or (Path(source) / "metadata.json").is_file():
+        release = source if isinstance(source, Release) else Release.local(source)
+        if isinstance(release.root, Path):
+            for loc in release.resource_locations("pressure"):
+                meta = pq.read_schema(Path(loc)).metadata or {}
+                if b"pressure_unit" in meta:
+                    units.add(meta[b"pressure_unit"].decode("utf-8"))
+        else:
+            with release.open_resource("pressure") as stream:
+                meta = pq.ParquetFile(stream).schema_arrow.metadata or {}
+                if b"pressure_unit" in meta:
+                    units.add(meta[b"pressure_unit"].decode("utf-8"))
+    else:
+        meta = pq.read_schema(Path(source) / "pressure.parquet").metadata or {}
+        if b"pressure_unit" in meta:
+            units.add(meta[b"pressure_unit"].decode("utf-8"))
+    if len(units) > 1:
+        raise ValueError(f"Inconsistent pressure_unit metadata across pressure files: {sorted(units)}")
+    return next(iter(units), None)
+
+
 @contextmanager
 def _pressure_tables(source):
     names = ("trials", "pressure")
@@ -261,6 +285,11 @@ def parquet_to_npz(source, destination, *, trials=None):
         _pressure_tables(source) as con,
         _new_directory(destination) as stage,
     ):
+        unit = _declared_pressure_unit(source)
+        if unit is not None and unit.strip().lower() != "kpa":
+            raise ValueError(
+                f"Unsupported pressure_unit {unit!r} in pressure table; expected canonical 'kPa'"
+            )
         rows = con.execute(
             "SELECT subject, condition, trial, trial_id, n_frames, n_cells "
             "FROM trials ORDER BY trial_id"
@@ -304,8 +333,12 @@ def parquet_to_npz(source, destination, *, trials=None):
                 values.dtype.kind not in "iuf"
                 or (values.dtype.kind == "f" and not np.isfinite(values).all())
                 or (values.dtype.kind != "u" and (values < 0).any())
+                or (values > 65535).any()
+                or (values.dtype.kind == "f" and not np.array_equal(values, np.rint(values)))
             ):
-                raise ValueError(f"Invalid pressure value for {key!r}")
+                raise ValueError(
+                    f"Invalid pressure value for {key!r}: expected integer kPa in 0..65535"
+                )
             shape = (*tables.GRID, n_frames)
             if len(values) != n_cells:
                 raise ValueError(f"Inconsistent sensor count for {key!r}")

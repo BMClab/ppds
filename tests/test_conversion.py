@@ -418,3 +418,52 @@ def test_npz_to_parquet_requires_units_for_integer_arrays_and_supports_kpa(tmp_p
     np.savez(tagged, data=grid_kpa, pressure_units="kPa", sampling_rate_hz=100)
     out2 = conversion.npz_to_parquet(tagged, tmp_path / "from_tag")
     assert pq.read_table(out2 / "pressure.parquet")["value"].to_pylist() == [355]
+
+
+@pytest.mark.parametrize("with_manifest", [True, False])
+def test_parquet_to_npz_validates_pressure_unit_and_canonical_range(tmp_path, with_manifest):
+    def make_case(name, value_arr, metadata=None):
+        case_dir = tmp_path / f"{name}_{with_manifest}"
+        case_dir.mkdir()
+        pq.write_table(pa.table({
+            "subject": ["s001"],
+            "condition": ["wc"],
+            "trial": pa.array([1], type=pa.uint16()),
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "n_frames": pa.array([2], type=pa.uint16()),
+            "n_cells": pa.array([1], type=pa.uint32()),
+        }), case_dir / "trials.parquet")
+        pressure = pa.table({
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "frame": pa.array([0], type=pa.uint16()),
+            "y": pa.array([1], type=pa.uint16()),
+            "x": pa.array([1], type=pa.uint8()),
+            "value": value_arr,
+        })
+        if metadata is not None:
+            pressure = pressure.replace_schema_metadata(metadata)
+        pq.write_table(pressure, case_dir / "pressure.parquet")
+        if with_manifest:
+            (case_dir / "metadata.json").write_text(json.dumps({
+                "resources": {
+                    "trials": {"path": "trials.parquet"},
+                    "pressure": {"path": "pressure.parquet"},
+                },
+                "subject_columns": ["subject"],
+            }))
+        return case_dir
+
+    # Declared non-kPa unit rejected.
+    bad_unit = make_case("bad_unit", pa.array([270], type=pa.uint16()), {b"pressure_unit": b"N/cm2"})
+    with pytest.raises(ValueError, match="Unsupported pressure_unit"):
+        conversion.parquet_to_npz(bad_unit, tmp_path / f"out_unit_{with_manifest}")
+
+    # Fractional kPa value rejected.
+    frac = make_case("frac", pa.array([12.5], type=pa.float64()), {b"pressure_unit": b"kPa"})
+    with pytest.raises(ValueError, match="integer kPa"):
+        conversion.parquet_to_npz(frac, tmp_path / f"out_frac_{with_manifest}")
+
+    # >65535 kPa value rejected.
+    overflow = make_case("overflow", pa.array([70000], type=pa.int32()), {b"pressure_unit": b"kPa"})
+    with pytest.raises(ValueError, match="0..65535"):
+        conversion.parquet_to_npz(overflow, tmp_path / f"out_overflow_{with_manifest}")

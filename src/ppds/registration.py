@@ -44,7 +44,7 @@ def centroid(I, threshold=0):
     x, y = foot_coordinates(I, threshold)
     if not x.size:
         raise ValueError("Centroid requires at least one pixel above threshold")
-    w = I[y, x]
+    w = np.asarray(I[y, x], dtype=np.float64)
     w = w / float(w.sum())
     xc, yc = (w * x).sum(), (w * y).sum()
     return xc, yc
@@ -56,7 +56,7 @@ def principal_axis(I, threshold=0):
     An isotropic image has no preferred direction and uses angle zero.
     """
     x, y = foot_coordinates(I, threshold)
-    w = I[y, x]
+    w = np.asarray(I[y, x], dtype=np.float64)
     xc, yc = centroid(I, threshold)
     dx, dy = x - xc, y - yc
     xx = float((w * dx**2).sum())
@@ -79,9 +79,15 @@ def _published_axis(mask):
     J[1, 1] = (w * (x - xc) ** 2).sum()
     J[0, 1] = (w * (x - xc) * (y - yc)).sum()
     J[1, 0] = J[0, 1]
-    # Preserve the release's row indexing and operation order for exact replay.
+    # Preserve the release's row indexing and operation order for exact replay,
+    # while canonicalizing independent column signs (v[0, 0] >= 0, det(v) > 0)
+    # so any LAPACK eigensolver produces the same proper rotation matrix.
     d, v = np.linalg.eig(J)
     d, v = d.real, v.real
+    if v[0, 0] < 0 or (v[0, 0] == 0 and v[1, 0] < 0):
+        v[:, 0] = -v[:, 0]
+    if v[0, 0] * v[1, 1] - v[0, 1] * v[1, 0] < 0:
+        v[:, 1] = -v[:, 1]
     vx, vy = v[d.argmin(), :]
     phi = pi / 2 - atan2(vx, vy)  # principal axis orientation
     return phi

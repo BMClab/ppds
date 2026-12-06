@@ -141,17 +141,19 @@ def test_segment_requires_nonnegative_integer_closing(closing, error):
         reg.segment(np.ones((5, 5)), closing=closing)
 
 
-def test_isotropic_translated_blocks_keep_zero_principal_axis():
-    a = np.zeros((32, 32), dtype=float)
-    b = np.zeros((32, 32), dtype=float)
-    a[10:15, 10:15] = 700.0
-    b[11:16, 11:16] = 700.0
+@pytest.mark.parametrize("dtype", [np.float64, np.float32, np.uint16])
+def test_isotropic_translated_blocks_keep_zero_principal_axis(dtype):
+    a = np.zeros((353, 64), dtype=dtype)
+    b = np.zeros((353, 64), dtype=dtype)
+    a[5:10, 5:10] = 700
+    b[100:105, 5:10] = 700
     assert reg.principal_axis(a) == 0.0
     assert reg.principal_axis(b) == 0.0
-    np.testing.assert_allclose(reg.register_pa(b, a), b, atol=1e-12)
+    np.testing.assert_allclose(reg.register_pa(b, a), b, atol=1e-5)
 
 
-def test_published_footprint_registration_is_invariant_to_eigenvector_sign(monkeypatch):
+@pytest.mark.parametrize("flip_cols", [(0,), (1,), (0, 1)])
+def test_published_footprint_registration_is_invariant_to_eigenvector_sign(monkeypatch, flip_cols):
     template = ellipse(55, 55, 10)
     source = ellipse(55, 55, 22)
     baseline = reg.register_published_footprint(template, source)
@@ -164,7 +166,9 @@ def test_published_footprint_registration_is_invariant_to_eigenvector_sign(monke
         calls += 1
         vals, vecs = real_eig(matrix)
         if calls == 2:
-            vecs = -vecs
+            vecs = vecs.copy()
+            for col in flip_cols:
+                vecs[:, col] = -vecs[:, col]
         return vals, vecs
 
     monkeypatch.setattr(np.linalg, "eig", flipped_eig)

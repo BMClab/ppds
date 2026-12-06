@@ -12,7 +12,7 @@ from readdata import Release
 
 from ppds import contact_geometry, dataset
 from ppds.maps import STRIKE_ONSET_N
-from ppds.paths import local_data_dir
+from ppds.paths import ROOT, local_data_dir
 from ppds.release_layout import (
     PRIVATE_REPORT_PATHS,
     REFERENCE,
@@ -441,7 +441,35 @@ def verify_anatomical_sides(con, *, allowed_swaps=KNOWN_SWAPPED_TRIAL_IDS):
     return sorted(flagged)
 
 
-def verify(data, *, qc=False, footprints=False):
+def _verify_local_extras(data, extras, source, *, allow_extracted):
+    """Allow tracked checkout data/README.md and, when requested, exact extracted scans."""
+    remaining = list(extras)
+    checkout_data = (ROOT / "data").resolve()
+    if "README.md" in remaining and (allow_extracted or data == checkout_data):
+        guide = ROOT / "data" / "README.md"
+        if guide.is_file() and (data / "README.md").read_bytes() == guide.read_bytes():
+            remaining.remove("README.md")
+    if allow_extracted and remaining:
+        extracted_scans = [
+            rel for rel in remaining if rel.startswith("scans/") and rel.endswith(".stl")
+        ]
+        if extracted_scans:
+            scans_path = Path(source.resource_location("scans"))
+            with zipfile.ZipFile(scans_path) as archive:
+                members = set(archive.namelist())
+                for rel in extracted_scans:
+                    if rel not in members:
+                        raise ValueError(f"Extracted scan {rel} is not in scans.zip")
+                    if (data / rel).read_bytes() != archive.read(rel):
+                        raise ValueError(f"Extracted scan {rel} differs from scans.zip")
+                    remaining.remove(rel)
+    if remaining:
+        raise ValueError(
+            f"Unexpected files not listed in metadata.json: {', '.join(remaining)}"
+        )
+
+
+def verify(data, *, qc=False, footprints=False, allow_extracted=False):
     data = data.resolve()
     source = Release.local(data)
     manifest = source.metadata
@@ -469,9 +497,7 @@ def verify(data, *, qc=False, footprints=False):
         if p.is_file() and p.resolve() not in expected_files
     )
     if stray:
-        raise ValueError(
-            f"Unexpected files not listed in metadata.json: {', '.join(stray)}"
-        )
+        _verify_local_extras(data, stray, source, allow_extracted=allow_extracted)
     for name, resource in resources.items():
         path = Path(source.resource_location(name))
         with path.open("rb") as stream:
@@ -568,11 +594,21 @@ def main(argv=None):
                         help="Re-register walking footprints from contact_maps and verify pixel values.")
     parser.add_argument("--qc", action="store_true",
                         help="Run anatomical L/R side-consistency quality checks.")
+    parser.add_argument("--allow-extracted", action="store_true",
+                        help="Permit data/README.md and extracted scans/*.stl that match scans.zip byte for byte.")
     args = parser.parse_args(argv)
     data = args.data.resolve()
     print(
         json.dumps(
-            {"data_dir": str(data), **verify(data, qc=args.qc, footprints=args.footprints)},
+            {
+                "data_dir": str(data),
+                **verify(
+                    data,
+                    qc=args.qc,
+                    footprints=args.footprints,
+                    allow_extracted=args.allow_extracted,
+                ),
+            },
             indent=2,
         )
     )

@@ -636,6 +636,7 @@ def test_oversized_integer_trial_and_contact_filters_return_empty_or_lookup_erro
         "contact_time": 0.02,
     }]).to_parquet(tmp_path / "contacts.parquet")
     (tmp_path / "metadata.json").write_text(json.dumps({
+        "version": "1.1.1",
         "subject_columns": ["subject"],
         "resources": {
             "trials": {"path": "trials.parquet"},
@@ -722,6 +723,7 @@ def test_helper_dataframes_widen_unsigned_integers_and_drop_freq_hz(tmp_path):
         "peak_pressure": pa.array([100], type=pa.uint16()),
     }), tmp_path / "contacts.parquet")
     (tmp_path / "metadata.json").write_text(json.dumps({
+        "version": "1.1.1",
         "subject_columns": ["subject"],
         "resources": {
             "trials": {"path": "trials.parquet"},
@@ -771,6 +773,7 @@ def test_partial_local_release_reports_zenodo_filename_and_connect_warns(tmp_pat
         "value": pa.array([], type=pa.uint16()),
     }), tmp_path / "pressure.parquet")
     (tmp_path / "metadata.json").write_text(json.dumps({
+        "version": "1.1.1",
         "subject_columns": ["subject"],
         "resources": {
             "trials": {"path": "trials.parquet", "zenodo_filename": "trials.parquet"},
@@ -796,5 +799,108 @@ def test_partial_local_release_reports_zenodo_filename_and_connect_warns(tmp_pat
         with con:
             views = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
             assert views == {"trials", "subjects", "pressure", "standing"}
+    finally:
+        dataset.use_local()
+
+
+def test_missing_local_file_guidance_matches_manifest_version_and_handles_custom(tmp_path):
+    pd.DataFrame([{
+        "trial_id": 0, "subject": "s001", "condition": "wc", "trial": 1,
+        "frequency_hz": 100.0, "n_frames": 2, "duration_s": 0.02, "n_cells": 0,
+    }]).to_parquet(tmp_path / "trials.parquet")
+    base_resources = {
+        "trials": {"path": "trials.parquet", "zenodo_filename": "trials.parquet"},
+        "contacts": {"path": "features/contacts.parquet", "zenodo_filename": "features_contacts.parquet"},
+    }
+    try:
+        # PPDS 1.0.0 manifest points to record 24432612, not 24544934.
+        (tmp_path / "metadata.json").write_text(json.dumps({
+            "version": "1.0.0", "subject_columns": ["subject"], "resources": base_resources,
+        }))
+        dataset.use_local(tmp_path)
+        with pytest.raises(FileNotFoundError, match="24432612") as exc_100:
+            dataset.contacts()
+        assert "24544934" not in str(exc_100.value)
+
+        # PPDS 1.1.1 manifest points to record 24544934.
+        (tmp_path / "metadata.json").write_text(json.dumps({
+            "version": "1.1.1", "subject_columns": ["subject"], "resources": base_resources,
+        }))
+        dataset.use_local(tmp_path)
+        with pytest.raises(FileNotFoundError, match="24544934"):
+            dataset.contacts()
+
+        # Custom/unknown manifest gives a generic missing-path error with no Zenodo record.
+        (tmp_path / "metadata.json").write_text(json.dumps({
+            "version": "custom-lab", "subject_columns": ["subject"], "resources": base_resources,
+        }))
+        dataset.use_local(tmp_path)
+        with pytest.raises(FileNotFoundError) as exc_custom:
+            dataset.contacts()
+        assert "Zenodo" not in str(exc_custom.value)
+    finally:
+        dataset.use_local()
+
+
+def test_local_sharded_tables_and_nullable_unsigned_columns(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    pq.write_table(pa.table({
+        "trial_id": pa.array([0], type=pa.uint16()),
+        "subject": pa.array(["s001"]),
+        "condition": pa.array(["wc"]),
+        "trial": pa.array([1], type=pa.uint8()),
+        "frequency_hz": pa.array([100], type=pa.uint8()),
+        "n_frames": pa.array([2], type=pa.uint16()),
+        "duration_s": pa.array([0.02]),
+        "n_cells": pa.array([0], type=pa.uint32()),
+    }), tmp_path / "trials_part1.parquet")
+    pq.write_table(pa.table({
+        "trial_id": pa.array([1], type=pa.uint16()),
+        "subject": pa.array(["s002"]),
+        "condition": pa.array(["wc"]),
+        "trial": pa.array([1], type=pa.uint8()),
+        "frequency_hz": pa.array([100], type=pa.uint8()),
+        "n_frames": pa.array([2], type=pa.uint16()),
+        "duration_s": pa.array([0.02]),
+        "n_cells": pa.array([0], type=pa.uint32()),
+    }), tmp_path / "trials_part2.parquet")
+    pq.write_table(pa.table({
+        "trial_id": pa.array([], type=pa.uint16()),
+        "frame": pa.array([], type=pa.uint16()),
+        "y": pa.array([], type=pa.uint16()),
+        "x": pa.array([], type=pa.uint8()),
+        "value": pa.array([], type=pa.uint16()),
+    }), tmp_path / "pressure.parquet")
+    pq.write_table(pa.table({
+        "trial_id": pa.array([0, 1], type=pa.uint16()),
+        "frame": pa.array([0, 0], type=pa.uint16()),
+        "peak_pressure_left": pa.array([50, None], type=pa.uint16()),
+    }), tmp_path / "pressure_features.parquet")
+    (tmp_path / "metadata.json").write_text(json.dumps({
+        "version": "1.1.1",
+        "subject_columns": ["subject"],
+        "resources": {
+            "trials": {"paths": ["trials_part1.parquet", "trials_part2.parquet"]},
+            "pressure": {"path": "pressure.parquet"},
+            "pressure_features": {"path": "pressure_features.parquet"},
+        },
+    }))
+    dataset.use_local(tmp_path)
+    try:
+        assert dataset.subjects()["subject"].tolist() == ["s001", "s002"]
+        assert dataset.trials()["subject"].tolist() == ["s001", "s002"]
+        with dataset.connect() as con:
+            assert con.execute("SELECT count(*) FROM trials").fetchone() == (2,)
+        pf = dataset.pressure_features()
+        assert len(pf) == 2
+        assert pf["peak_pressure_left"].isna().tolist() == [False, True]
+        assert int(pf["peak_pressure_left"].iloc[0]) == 50
+        # Also exercise pandas nullable UInt16 with <NA> directly.
+        masked = pd.DataFrame({"peak_pressure_left": pd.array([50, pd.NA], dtype="UInt16")})
+        normalized = dataset._normalize_dataframe(masked)
+        assert str(normalized["peak_pressure_left"].dtype) == "Int64"
+        assert normalized["peak_pressure_left"].isna().tolist() == [False, True]
     finally:
         dataset.use_local()

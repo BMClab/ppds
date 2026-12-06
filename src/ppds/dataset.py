@@ -19,6 +19,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from readdata import Release
 
 from .paths import local_data_dir
@@ -31,6 +32,7 @@ STANDARD_GRAVITY = 9.80665
 TABLES = ("subjects", "trials", "standing", "footprints", "contacts",
           "pressure", "pressure_features", "contact_maps", "standing_maps")
 RECORD = 24544934  # PPDS 1.1.1 on Zenodo
+_PUBLISHED_RECORDS = {"1.0.0": 24432612, "1.1.1": RECORD}
 MAP_KINDS = ("peak", "pti", "mean")
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
 _INT64_COLUMNS = frozenset({
@@ -106,13 +108,15 @@ def _caller_scope(depth=1):
 
 
 def _normalize_dataframe(frame):
-    """Widen unsigned integer columns to int64 and frequency_hz to float64 to avoid silent wraparound."""
+    """Widen unsigned integer columns to signed int64/Int64 and frequency_hz to float64/Float64."""
     for column in frame.columns:
         dtype = frame[column].dtype
-        if column == "frequency_hz" and dtype.kind in "iu":
-            frame[column] = frame[column].astype(np.float64)
-        elif column in _INT64_COLUMNS and dtype.kind == "u":
-            frame[column] = frame[column].astype(np.int64)
+        if column == "frequency_hz" and pd.api.types.is_integer_dtype(dtype):
+            nullable = isinstance(dtype, pd.api.extensions.ExtensionDtype) or frame[column].isna().any()
+            frame[column] = frame[column].astype("Float64" if nullable else np.float64)
+        elif column in _INT64_COLUMNS and pd.api.types.is_unsigned_integer_dtype(dtype):
+            nullable = isinstance(dtype, pd.api.extensions.ExtensionDtype) or frame[column].isna().any()
+            frame[column] = frame[column].astype("Int64" if nullable else np.int64)
     return frame
 
 
@@ -176,27 +180,44 @@ def _string_filter(name, value):
     return items
 
 
-def _missing_local_resource(name):
+def _manifest_record():
+    meta = _source.metadata
+    doi = str(meta.get("doi") or "")
+    match = re.fullmatch(r"(?:https?://doi\.org/)?10\.5281/zenodo\.([0-9]+)", doi)
+    if match:
+        return int(match.group(1))
+    version = str(meta.get("version") or "")
+    return _PUBLISHED_RECORDS.get(version)
+
+
+def _missing_local_resources(name):
     if not isinstance(_source.root, Path):
-        return None
-    target = Path(_source.resource_location(name))
-    if target.is_file():
-        return None
-    spec = _source.metadata["resources"][name]
-    zenodo_name = spec.get("zenodo_filename", spec["path"])
-    return target, zenodo_name
+        return []
+    entries = _source._resource_entries(name)
+    locations = _source.resource_locations(name)
+    missing = []
+    for entry, loc in zip(entries, locations, strict=True):
+        target = Path(loc)
+        if not target.is_file():
+            deposit_name = entry.get("zenodo_filename", entry["path"])
+            missing.append((target, deposit_name))
+    return missing
 
 
 def _require_resource(name, label):
     if name not in _source.metadata["resources"]:
         raise LookupError(f"This release does not contain {label}")
-    missing = _missing_local_resource(name)
-    if missing is not None:
-        target, zenodo_name = missing
-        raise FileNotFoundError(
-            f"Missing local release file for {label}: {target} "
-            f"(download {zenodo_name} from Zenodo record {RECORD})"
-        )
+    missing = _missing_local_resources(name)
+    if missing:
+        paths = ", ".join(str(target) for target, _ in missing)
+        record = _manifest_record()
+        if record is not None:
+            names = ", ".join(deposit for _, deposit in missing)
+            raise FileNotFoundError(
+                f"Missing local release file for {label}: {paths} "
+                f"(download {names} from Zenodo record {record})"
+            )
+        raise FileNotFoundError(f"Missing local release file for {label}: {paths}")
 
 
 def _side_code(side):
@@ -617,9 +638,9 @@ def connect():
     def available(name):
         if name not in resources:
             return False
-        absent = _missing_local_resource(name)
-        if absent is not None:
-            missing.append((name, absent[1]))
+        absent = _missing_local_resources(name)
+        if absent:
+            missing.extend((name, deposit) for _, deposit in absent)
             return False
         return True
 

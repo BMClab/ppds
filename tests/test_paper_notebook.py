@@ -29,3 +29,4 @@ def test_saved_page_has_no_cell_errors():
 def test_manuscript_reads_figure_scan_from_verified_archive():
     source = NOTEBOOK.read_text(encoding="utf-8")
     assert 'dataset.scan(example_subject, "L", archive_only=True)' in source
+    assert "_wheel_matches = _wheel_py == _imported_py" in source

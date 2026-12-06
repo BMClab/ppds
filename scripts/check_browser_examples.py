@@ -11,6 +11,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from urllib.parse import unquote
 
 from playwright.sync_api import sync_playwright
 
@@ -101,6 +102,8 @@ def main():
     parser.add_argument("site", type=Path)
     parser.add_argument("--checkout-assets", type=Path, metavar="DIR",
                         help="Serve the wheels and pressure sample from DIR when testing a pull request")
+    parser.add_argument("--zenodo-mirror", type=Path, metavar="DIR",
+                        help="Serve verified Zenodo 24544934 files from local DIR with HTTP range support")
     args = parser.parse_args()
     handler = partial(SimpleHTTPRequestHandler, directory=str(args.site.resolve()))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -111,6 +114,59 @@ def main():
                   playwright.chromium.launch(channel="chrome") as browser,
                   browser.new_context() as context):
                 context.set_default_timeout(150_000)
+                if args.zenodo_mirror:
+                    mirror_dir = args.zenodo_mirror.resolve()
+
+                    def serve_zenodo(route):
+                        req = route.request
+                        if req.method == "OPTIONS":
+                            route.fulfill(
+                                status=204,
+                                headers={
+                                    "Access-Control-Allow-Origin": "*",
+                                    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+                                    "Access-Control-Allow-Headers": "Range",
+                                },
+                            )
+                            return
+                        match = re.search(r"/files/([^/]+)/content$", req.url)
+                        target = mirror_dir / unquote(match[1]) if match else None
+                        if target is None or not target.is_file():
+                            route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"})
+                            return
+                        size = target.stat().st_size
+                        headers = {
+                            "Access-Control-Allow-Origin": "*",
+                            "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
+                            "Accept-Ranges": "bytes",
+                        }
+                        range_hdr = req.headers.get("range", "")
+                        rm = re.fullmatch(r"bytes=(\d*)-(\d*)", range_hdr)
+                        if rm:
+                            first, last = rm.groups()
+                            start = int(first) if first else max(0, size - int(last))
+                            end = min(int(last), size - 1) if first and last else size - 1
+                            length = end - start + 1
+                            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+                            headers["Content-Length"] = str(length)
+                            if req.method == "HEAD":
+                                route.fulfill(status=206, headers=headers, body=b"")
+                            else:
+                                with target.open("rb") as stream:
+                                    stream.seek(start)
+                                    body = stream.read(length)
+                                route.fulfill(status=206, headers=headers, body=body)
+                        else:
+                            headers["Content-Length"] = str(size)
+                            if req.method == "HEAD":
+                                route.fulfill(status=200, headers=headers, body=b"")
+                            else:
+                                route.fulfill(status=200, headers=headers, path=target)
+
+                    context.route(
+                        re.compile(r"^https://zenodo\.org/api/records/24544934/files/[^/]+/content$"),
+                        serve_zenodo,
+                    )
                 served = set()
                 if args.checkout_assets:
                     assets = {wheel.name: wheel for wheel in args.checkout_assets.glob("*.whl")}
