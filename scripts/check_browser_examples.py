@@ -74,13 +74,13 @@ def check(context, base):
         print("The selected left-foot mesh contains 38,130 triangles.", flush=True)
 
     with app(context, base, "examples/dashboard/dashboard.html") as page:
-        page.get_by_text("Peak pressure along the walkway", exact=True).wait_for()
-        page.get_by_text("Gait forces and centre of pressure", exact=True).wait_for()
+        page.locator("h2", has_text="Peak pressure along the walkway").wait_for()
+        page.locator("h2", has_text="Gait forces and centre of pressure").wait_for()
         page.locator("select:has(option[value='Quiet standing'])").first.select_option(
             label="Quiet standing"
         )
-        page.get_by_text("Mean pressure during standing", exact=True).wait_for()
-        page.get_by_text("Vertical ground reaction force over time", exact=True).wait_for()
+        page.locator("h3", has_text="Mean pressure during standing").wait_for()
+        page.locator("h2", has_text="Vertical ground reaction force over time").wait_for()
         print("Dashboard loaded walking data and switched to quiet standing.", flush=True)
 
 
