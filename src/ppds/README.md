@@ -5,7 +5,7 @@
 Requires Python 3.12 or newer. Install directly from GitHub without cloning:
 
 ```bash
-# With pip (latest main branch, or append @v0.3.0 for a tagged release)
+# With pip (latest main branch, or append @v0.4.0 for a tagged release)
 python -m pip install git+https://github.com/BMClab/ppds.git
 
 # With uv in another project
