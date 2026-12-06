@@ -149,3 +149,24 @@ def test_isotropic_translated_blocks_keep_zero_principal_axis():
     assert reg.principal_axis(a) == 0.0
     assert reg.principal_axis(b) == 0.0
     np.testing.assert_allclose(reg.register_pa(b, a), b, atol=1e-12)
+
+
+def test_published_footprint_registration_is_invariant_to_eigenvector_sign(monkeypatch):
+    template = ellipse(55, 55, 10)
+    source = ellipse(55, 55, 22)
+    baseline = reg.register_published_footprint(template, source)
+
+    real_eig = np.linalg.eig
+    calls = 0
+
+    def flipped_eig(matrix):
+        nonlocal calls
+        calls += 1
+        vals, vecs = real_eig(matrix)
+        if calls == 2:
+            vecs = -vecs
+        return vals, vecs
+
+    monkeypatch.setattr(np.linalg, "eig", flipped_eig)
+    flipped = reg.register_published_footprint(template, source)
+    np.testing.assert_allclose(flipped, baseline, atol=1e-12)

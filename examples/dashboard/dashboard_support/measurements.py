@@ -94,8 +94,10 @@ def _trial_rows(con, trials, table, columns, order):
     rows = con.execute(
         f"SELECT {columns} FROM {table} WHERE trial_id IN ({ids}) ORDER BY {order}"
     ).df()
-    return rows.merge(
-        trials[["trial_id", "trial"]], on="trial_id", validate="many_to_one"
+    return ds._normalize_dataframe(
+        rows.merge(
+            trials[["trial_id", "trial"]], on="trial_id", validate="many_to_one"
+        )
     )
 
 

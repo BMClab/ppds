@@ -168,4 +168,10 @@ def register_published_footprint(template, centered):
     xc0, yc0 = centroid(target_shape)
     xc1, yc1 = centroid(source_shape)
     theta = _published_axis(target_shape) - _published_axis(source_shape)
+    # Remove ±π flips caused by arbitrary LAPACK eigenvector signs across platforms
+    # without altering in-range angles by even 1 ULP.
+    while theta > pi / 2:
+        theta -= pi
+    while theta <= -pi / 2:
+        theta += pi
     return transformXYR2D(centered, (xc0 - xc1, yc0 - yc1, theta))

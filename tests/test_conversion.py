@@ -401,3 +401,20 @@ def test_zebris_reader_rejects_reordered_frames_and_rows(tmp_path):
     bad_row.write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="expected row 0 in frame 1"):
         conversion.ascii_to_parquet({("s001", "wc"): bad_row}, tmp_path / "out_row")
+
+
+def test_npz_to_parquet_requires_units_for_integer_arrays_and_supports_kpa(tmp_path):
+    grid_kpa = np.zeros((2, 353, 64), dtype=np.uint16)
+    grid_kpa[1, 12, 8] = 355
+    bare = tmp_path / "s001wc001.npz"
+    np.savez(bare, data=grid_kpa)
+    with pytest.raises(ValueError, match="pressure_units"):
+        conversion.npz_to_parquet(bare, tmp_path / "fail", sampling_rate_hz=100)
+
+    out = conversion.npz_to_parquet(bare, tmp_path / "from_arg", sampling_rate_hz=100, units="kPa")
+    assert pq.read_table(out / "pressure.parquet")["value"].to_pylist() == [355]
+
+    tagged = tmp_path / "s001wc002.npz"
+    np.savez(tagged, data=grid_kpa, pressure_units="kPa", sampling_rate_hz=100)
+    out2 = conversion.npz_to_parquet(tagged, tmp_path / "from_tag")
+    assert pq.read_table(out2 / "pressure.parquet")["value"].to_pylist() == [355]

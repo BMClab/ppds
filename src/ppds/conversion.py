@@ -81,10 +81,14 @@ def _inputs(files, *, trial):
     return sorted(pairs)
 
 
-def _check_units(units):
+def _check_units(units, *, allow_kpa=False):
     text = str(units).strip().lower().replace(" ", "").replace("²", "2")
-    if text.replace("^", "") != "n/cm2":
-        raise ValueError(f"Expected pressure in N/cm², received {units!r}")
+    if text.replace("^", "") == "n/cm2":
+        return 10
+    if allow_kpa and text == "kpa":
+        return 1
+    expected = "N/cm² or kPa" if allow_kpa else "N/cm²"
+    raise ValueError(f"Expected pressure in {expected}, received {units!r}")
 
 
 def _positive_rate(value):
@@ -95,7 +99,7 @@ def _positive_rate(value):
     return hz if np.isfinite(hz) and hz > 0 else None
 
 
-def _npz_records(inputs, sampling_rate_hz):
+def _npz_records(inputs, sampling_rate_hz, *, units=None):
     for key, path in inputs:
         with np.load(path, allow_pickle=False) as archive:
             if "data" not in archive:
@@ -104,7 +108,16 @@ def _npz_records(inputs, sampling_rate_hz):
                 )
             grid = archive["data"]
             if "pressure_units" in archive:
-                _check_units(archive["pressure_units"].item())
+                scale = _check_units(archive["pressure_units"].item(), allow_kpa=True)
+            elif units is not None:
+                scale = _check_units(units, allow_kpa=True)
+            elif grid.dtype.kind in "iu":
+                raise ValueError(
+                    f"{path.name}: integer pressure arrays require pressure_units in the archive "
+                    "or units='kPa' / units='N/cm²'"
+                )
+            else:
+                scale = 10
             if grid.ndim != 3:
                 raise ValueError(
                     f"{path.name}: expected a three-dimensional pressure grid"
@@ -131,7 +144,7 @@ def _npz_records(inputs, sampling_rate_hz):
                 raise ValueError(
                     f"{path.name}: supply a positive sampling_rate_hz for {key!r}"
                 )
-            yield key, grid, hz, None
+            yield key, grid, hz, None, scale
 
 
 def _ascii_records(inputs):
@@ -151,19 +164,19 @@ def _ascii_records(inputs):
                 timing["recording_frames"] = platform["nframes"]
                 if warnings:
                     timing["boundary_warnings"] = [message for _, message in warnings]
-                yield (subject, condition, number), grid, info["freq"], timing
+                yield (subject, condition, number), grid, info["freq"], timing, 10
 
 
 def _write_tables(records, destination):
     exercises = []
 
     def encode():
-        for trial_id, (key, grid, hz, timing) in enumerate(records):
+        for trial_id, (key, grid, hz, timing, scale) in enumerate(records):
             if trial_id > 65535:
                 raise ValueError("Too many trials for the PPDS uint16 trial_id")
             if timing is not None:
                 exercises.append({"trial_id": trial_id, **timing})
-            yield tables.encode_pressure_trial(trial_id, *key, grid, hz)
+            yield tables.encode_pressure_trial(trial_id, *key, grid, hz, scale=scale)
 
     with _new_directory(destination) as stage:
         rows = tables._write_pressure(encode(), stage)
@@ -192,17 +205,21 @@ def ascii_to_parquet(files, destination):
     return _write_tables(_ascii_records(_inputs(files, trial=False)), destination)
 
 
-def npz_to_parquet(files, destination, *, sampling_rate_hz=None):
-    """Convert prepared N/cm² trial grids to a new collection and return its directory.
+def npz_to_parquet(files, destination, *, sampling_rate_hz=None, units=None):
+    """Convert prepared trial grids to a new collection and return its directory.
 
     Pass a path, directory, list of paths, or {(subject, condition, trial): path}.
     Both (353, 64, frames) and (frames, 353, 64) are accepted. An embedded
     sampling_rate_hz takes precedence over the supplied rate (a number or a
-    mapping from trial keys). Input values must be representable as uint16 kPa.
-    This converts pressure only; no trimming, foot assignment or rotation is applied.
+    mapping from trial keys). Floating-point arrays without declared units default
+    to N/cm²; integer arrays (such as uint16 kPa arrays from ``dataset.pressure``)
+    require ``pressure_units`` in the archive or ``units='kPa'`` / ``'N/cm²'``.
+    Input values must be representable as uint16 kPa. This converts pressure only;
+    no trimming, foot assignment or rotation is applied.
     """
     return _write_tables(
-        _npz_records(_inputs(files, trial=True), sampling_rate_hz), destination
+        _npz_records(_inputs(files, trial=True), sampling_rate_hz, units=units),
+        destination,
     )
 
 

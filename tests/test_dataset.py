@@ -63,7 +63,7 @@ def test_pressure_of_missing_trial_raises(source):
 def test_missing_pressure_feature_filters_return_the_same_typed_table(source):
     missing = dataset.pressure_features("s022", "wc", 10)
     assert missing.shape == (0, 20)
-    assert missing.frame.dtype == np.uint16
+    assert missing.frame.dtype == np.int64
     pd.testing.assert_frame_equal(missing, dataset.pressure_features("s022", "wc", [10]))
     pd.testing.assert_frame_equal(missing, dataset.pressure_features(["s022"], "wc", 10))
 
@@ -147,7 +147,11 @@ def test_contacts_match_selected_trial_and_walking_footprints(source):
             WHERE t.subject = 's001' AND t.condition = 'wc' AND t.trial = 1
             ORDER BY f.contact
         """).df()
-    pd.testing.assert_frame_equal(rows[["trial_id", "contact", "side"]], contacts[["trial_id", "contact", "side"]])
+    pd.testing.assert_frame_equal(
+        rows[["trial_id", "contact", "side"]],
+        contacts[["trial_id", "contact", "side"]],
+        check_dtype=False,
+    )
 
 
 def test_contact_image_reproduces_sensor_and_registered_peaks(source):
@@ -435,7 +439,7 @@ def test_sql_and_reader_follow_release_schema(tmp_path, has_contacts):
             if has_contacts:
                 sql = con.sql("SELECT c.* FROM contacts c JOIN trials t USING (trial_id) WHERE t.subject = 's001' ORDER BY contact").df()
                 result = dataset.contacts(["s001"], "ws", 1)
-                pd.testing.assert_frame_equal(sql, result)
+                pd.testing.assert_frame_equal(sql, result, check_dtype=False)
                 assert result.contact.tolist() == [1, 2]
                 left = dataset.pressure("s001", "ws", 1, side="L")
                 assert left.shape == (3, 353, 64) and np.count_nonzero(left) == 1 and left[0, 7, 8] == 60
@@ -655,5 +659,142 @@ def test_oversized_integer_trial_and_contact_filters_return_empty_or_lookup_erro
             dataset.pressure("s001", "wc", huge)
         with pytest.raises(LookupError):
             dataset.contact_image("s001", "wc", 1, huge)
+    finally:
+        dataset.use_local()
+
+
+def test_query_uses_caller_scope_and_blocks_internal_globals(tmp_path):
+    pd.DataFrame([
+        {"trial_id": 0, "subject": "s001", "Age": 30, "condition": "wc", "trial": 1, "frequency_hz": 100, "n_frames": 10, "duration_s": 0.1, "n_cells": 0},
+        {"trial_id": 1, "subject": "s002", "Age": 65, "condition": "wc", "trial": 1, "frequency_hz": 100, "n_frames": 10, "duration_s": 0.1, "n_cells": 0},
+    ]).to_parquet(tmp_path / "trials.parquet")
+    (tmp_path / "metadata.json").write_text(json.dumps({
+        "subject_columns": ["subject", "Age"],
+        "resources": {"trials": {"path": "trials.parquet"}},
+    }))
+    dataset.use_local(tmp_path)
+    try:
+        min_age = 60  # noqa: F841
+        assert dataset.subjects("Age > @min_age")["subject"].tolist() == ["s002"]
+        assert dataset.trials(query="Age > @min_age")["subject"].tolist() == ["s002"]
+        # Caller variable named `query` must not be shadowed by _participant_rows's `query` parameter.
+        query = "s001"  # noqa: F841
+        assert dataset.subjects("subject == @query")["subject"].tolist() == ["s001"]
+        # ppds.dataset's module globals must not be reachable from the caller scope.
+        assert "_source" not in globals()
+        with pytest.raises(pd.errors.UndefinedVariableError):
+            dataset.subjects("@_source is not None")
+    finally:
+        dataset.use_local()
+
+
+def test_helper_dataframes_widen_unsigned_integers_and_drop_freq_hz(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    assert not hasattr(dataset, "FREQ_HZ")
+    assert dataset.GAIT_FREQ_HZ == 100.0
+    assert dataset.STANDING_FREQ_HZ == 10.0
+
+    pq.write_table(pa.table({
+        "trial_id": pa.array([0], type=pa.uint16()),
+        "subject": pa.array(["s001"]),
+        "condition": pa.array(["rc"]),
+        "trial": pa.array([1], type=pa.uint8()),
+        "frequency_hz": pa.array([100], type=pa.uint8()),
+        "n_frames": pa.array([1306], type=pa.uint16()),
+        "duration_s": pa.array([13.06]),
+        "n_cells": pa.array([1], type=pa.uint32()),
+    }), tmp_path / "trials.parquet")
+    pq.write_table(pa.table({
+        "trial_id": pa.array([0], type=pa.uint16()),
+        "frame": pa.array([0], type=pa.uint16()),
+        "peak_pressure": pa.array([10], type=pa.uint16()),
+        "peak_pressure_left": pa.array([10], type=pa.uint16()),
+        "peak_pressure_right": pa.array([0], type=pa.uint16()),
+    }), tmp_path / "pressure_features.parquet")
+    pq.write_table(pa.table({
+        "trial_id": pa.array([0], type=pa.uint16()),
+        "contact": pa.array([1], type=pa.uint8()),
+        "side": pa.array(["L"]),
+        "start_frame": pa.array([1], type=pa.uint16()),
+        "stop_frame": pa.array([10], type=pa.uint16()),
+        "peak_pressure": pa.array([100], type=pa.uint16()),
+    }), tmp_path / "contacts.parquet")
+    (tmp_path / "metadata.json").write_text(json.dumps({
+        "subject_columns": ["subject"],
+        "resources": {
+            "trials": {"path": "trials.parquet"},
+            "pressure_features": {"path": "pressure_features.parquet"},
+            "contacts": {"path": "contacts.parquet"},
+        },
+    }))
+    dataset.use_local(tmp_path)
+    try:
+        t = dataset.trials()
+        assert t["trial_id"].dtype == np.int64
+        assert t["trial"].dtype == np.int64
+        assert t["n_frames"].dtype == np.int64
+        assert t["n_cells"].dtype == np.int64
+        assert t["frequency_hz"].dtype == np.float64
+        assert (t["frequency_hz"] * t["n_frames"]).iloc[0] == pytest.approx(130600.0)
+
+        c = dataset.contacts()
+        assert c["contact"].dtype == np.int64
+        assert c["start_frame"].dtype == np.int64
+        assert c["stop_frame"].dtype == np.int64
+        assert c["peak_pressure"].dtype == np.int64
+        assert (c["start_frame"] - 5).iloc[0] == -4
+
+        pf = dataset.pressure_features()
+        assert pf["frame"].dtype == np.int64
+        assert pf["peak_pressure"].dtype == np.int64
+        assert pf["peak_pressure_left"].dtype == np.int64
+        assert pf["peak_pressure_right"].dtype == np.int64
+    finally:
+        dataset.use_local()
+
+
+def test_partial_local_release_reports_zenodo_filename_and_connect_warns(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    pd.DataFrame([{
+        "trial_id": 0, "subject": "s001", "condition": "wc", "trial": 1,
+        "frequency_hz": 100.0, "n_frames": 2, "duration_s": 0.02, "n_cells": 0,
+    }]).to_parquet(tmp_path / "trials.parquet")
+    pq.write_table(pa.table({
+        "trial_id": pa.array([], type=pa.uint16()),
+        "frame": pa.array([], type=pa.uint16()),
+        "y": pa.array([], type=pa.uint16()),
+        "x": pa.array([], type=pa.uint8()),
+        "value": pa.array([], type=pa.uint16()),
+    }), tmp_path / "pressure.parquet")
+    (tmp_path / "metadata.json").write_text(json.dumps({
+        "subject_columns": ["subject"],
+        "resources": {
+            "trials": {"path": "trials.parquet", "zenodo_filename": "trials.parquet"},
+            "pressure": {"path": "pressure.parquet", "zenodo_filename": "pressure.parquet"},
+            "contacts": {"path": "features/contacts.parquet", "zenodo_filename": "features_contacts.parquet"},
+            "pressure_features": {"path": "features/pressure_features.parquet", "zenodo_filename": "features_pressure_features.parquet"},
+            "footprints": {"path": "features/footprints.parquet", "zenodo_filename": "features_footprints.parquet"},
+            "standing_maps": {"path": "features/standing_maps.parquet", "zenodo_filename": "features_standing_maps.parquet"},
+        },
+    }))
+    dataset.use_local(tmp_path)
+    try:
+        with pytest.raises(FileNotFoundError, match="features_contacts.parquet"):
+            dataset.contacts("s001", "wc", 1)
+        with pytest.raises(FileNotFoundError, match="features_pressure_features.parquet"):
+            dataset.pressure_features("s001", "wc", 1)
+        with pytest.raises(FileNotFoundError, match="features_footprints.parquet"):
+            dataset.footprints("s001", "wc", "L")
+        with pytest.raises(FileNotFoundError, match="features_standing_maps.parquet"):
+            dataset.standing_image("s001")
+        with pytest.warns(UserWarning, match="features_contacts.parquet"):
+            con = dataset.connect()
+        with con:
+            views = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+            assert views == {"trials", "subjects", "pressure", "standing"}
     finally:
         dataset.use_local()

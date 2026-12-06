@@ -14,6 +14,7 @@ same logical tables as these helpers.
 import os
 import re
 import sys
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -23,13 +24,20 @@ from readdata import Release
 from .paths import local_data_dir
 
 NROWS, NCOLS = 353, 64  # two 176-row plates joined by Zebris through an interpolated row 176
-FREQ_HZ = 100.0
+GAIT_FREQ_HZ = 100.0
+STANDING_FREQ_HZ = 10.0
 CELL_CM = 0.8469
+STANDARD_GRAVITY = 9.80665
 TABLES = ("subjects", "trials", "standing", "footprints", "contacts",
           "pressure", "pressure_features", "contact_maps", "standing_maps")
 RECORD = 24544934  # PPDS 1.1.1 on Zenodo
 MAP_KINDS = ("peak", "pti", "mean")
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
+_INT64_COLUMNS = frozenset({
+    "trial_id", "trial", "n_frames", "n_cells", "contact",
+    "start_frame", "stop_frame", "frame",
+    "peak_pressure", "peak_pressure_left", "peak_pressure_right",
+})
 
 _source = Release.local(local_data_dir())
 
@@ -89,20 +97,52 @@ def _subject_view(con, columns):
         raise ValueError(f"Missing subject ID or inconsistent participant descriptors for {invalid[0]!r}")
 
 
-def _participant_rows(con, query):
+def _caller_scope(depth=1):
+    try:
+        frame = sys._getframe(depth + 1)
+    except (AttributeError, ValueError):
+        return {}, {}
+    return frame.f_locals, frame.f_globals
+
+
+def _normalize_dataframe(frame):
+    """Widen unsigned integer columns to int64 and frequency_hz to float64 to avoid silent wraparound."""
+    for column in frame.columns:
+        dtype = frame[column].dtype
+        if column == "frequency_hz" and dtype.kind in "iu":
+            frame[column] = frame[column].astype(np.float64)
+        elif column in _INT64_COLUMNS and dtype.kind == "u":
+            frame[column] = frame[column].astype(np.int64)
+    return frame
+
+
+def _participant_rows(con, query, *, local_dict=None, global_dict=None):
     _subject_view(con, _source.metadata["subject_columns"])
-    frame = con.sql("SELECT * FROM subjects ORDER BY subject").df()
+    frame = _normalize_dataframe(con.sql("SELECT * FROM subjects ORDER BY subject").df())
     if query is not None:
         if not isinstance(query, str):
             raise TypeError("Query must be a string")
         query = query.strip()
-    return frame.query(query).reset_index(drop=True) if query else frame
+    if not query:
+        return frame
+    return frame.query(
+        query,
+        local_dict={} if local_dict is None else local_dict,
+        global_dict={} if global_dict is None else global_dict,
+    ).reset_index(drop=True)
 
 
 def subjects(query=None):
-    """One validated descriptor row per participant. query is a pandas expression."""
+    """One validated descriptor row per participant.
+
+    ``query`` filters participant descriptor columns using a pandas query expression
+    evaluated in the caller's scope (so ``@variable`` references resolve caller
+    variables). Do not pass untrusted input to ``query``.
+    """
+    _require_resource("trials", "a trials table")
+    local_dict, global_dict = _caller_scope()
     with _source.connect("trials") as con:
-        return _participant_rows(con, query)
+        return _participant_rows(con, query, local_dict=local_dict, global_dict=global_dict)
 
 
 def _with_trial_keys(con, name):
@@ -136,9 +176,27 @@ def _string_filter(name, value):
     return items
 
 
+def _missing_local_resource(name):
+    if not isinstance(_source.root, Path):
+        return None
+    target = Path(_source.resource_location(name))
+    if target.is_file():
+        return None
+    spec = _source.metadata["resources"][name]
+    zenodo_name = spec.get("zenodo_filename", spec["path"])
+    return target, zenodo_name
+
+
 def _require_resource(name, label):
     if name not in _source.metadata["resources"]:
         raise LookupError(f"This release does not contain {label}")
+    missing = _missing_local_resource(name)
+    if missing is not None:
+        target, zenodo_name = missing
+        raise FileNotFoundError(
+            f"Missing local release file for {label}: {target} "
+            f"(download {zenodo_name} from Zenodo record {RECORD})"
+        )
 
 
 def _side_code(side):
@@ -158,7 +216,7 @@ def _select_rows(con, name, *, order=None, **filters):
         if isinstance(value, (int, np.integer)):
             number = int(value)
             if not (_INT64_MIN <= number <= _INT64_MAX):
-                return con.table(name).limit(0).df()
+                return _normalize_dataframe(con.table(name).limit(0).df())
             clauses.append(f"{column} = ?")
             values.append(number)
         elif isinstance(value, str):
@@ -177,7 +235,7 @@ def _select_rows(con, name, *, order=None, **filters):
                 else:
                     filtered.append(item)
             if not filtered:
-                return con.table(name).limit(0).df()
+                return _normalize_dataframe(con.table(name).limit(0).df())
             clauses.append(f"{column} IN (SELECT unnest(?))")
             values.append(filtered)
     sql = f"SELECT * FROM {name}"
@@ -185,11 +243,17 @@ def _select_rows(con, name, *, order=None, **filters):
         sql += " WHERE " + " AND ".join(clauses)
     if order:
         sql += " ORDER BY " + order
-    return con.execute(sql, values).df()
+    return _normalize_dataframe(con.execute(sql, values).df())
 
 
 def trials(subject=None, condition=None, query=None):
-    """One row per pressure trial, including quiet standing (ss) and participant descriptors."""
+    """One row per pressure trial, including quiet standing (ss) and participant descriptors.
+
+    ``query`` filters participant descriptor columns only (via ``subjects()``, using a
+    pandas query expression evaluated in the caller's scope); use ``subject`` and
+    ``condition`` to filter trial identity. Do not pass untrusted input to ``query``.
+    """
+    _require_resource("trials", "a trials table")
     if query is not None:
         if not isinstance(query, str):
             raise TypeError("Query must be a string")
@@ -198,9 +262,12 @@ def trials(subject=None, condition=None, query=None):
         subject = _string_filter("subject", subject)
     if condition is not None:
         condition = _string_filter("condition", condition)
+    local_dict, global_dict = _caller_scope()
     with _source.connect("trials") as con:
         if query:
-            selected = _participant_rows(con, query).subject
+            selected = _participant_rows(
+                con, query, local_dict=local_dict, global_dict=global_dict
+            ).subject
             if subject is not None:
                 selected = selected[selected.isin([subject] if isinstance(subject, str) else subject)]
             subject = selected.tolist()
@@ -220,6 +287,7 @@ def _trial(subject, condition, trial):
     if not isinstance(subject, str) or not isinstance(condition, str):
         raise TypeError("A single trial requires subject and condition to be strings")
     number = _trial_number(trial)
+    _require_resource("trials", "a trials table")
     with _source.connect("trials") as con:
         row = _find_trial(con, subject, condition, number)
     if row is None:
@@ -232,10 +300,13 @@ def pressure(subject, condition, trial, *, side=None):
 
     All selections retain the full trial clock and platform grid. Unloaded cells
     are zero. Per-foot selection requires a release with side-labelled cells.
+    Cast to a signed or floating dtype (e.g. ``.astype(np.int32)``) before
+    subtraction or multiplication to avoid unsigned integer wraparound.
     """
     if side is not None:
         side = _side_code(side)
     trial_id, n_frames = _trial(subject, condition, trial)
+    _require_resource("pressure", "a pressure table")
     with _source.connect("pressure") as con:
         sql = "SELECT frame, y, x, value FROM pressure WHERE trial_id = ?"
         params = [trial_id]
@@ -253,6 +324,7 @@ def pressure(subject, condition, trial, *, side=None):
 def peak_image(subject, condition, trial):
     """Return each sensor's maximum across the trial as a uint16 [y, x] image in kPa."""
     trial_id, _ = _trial(subject, condition, trial)
+    _require_resource("pressure", "a pressure table")
     with _source.connect("pressure") as con:
         cells = con.execute(
             "SELECT y, x, max(value) AS peak FROM pressure WHERE trial_id = ? GROUP BY y, x", [trial_id]
@@ -281,6 +353,7 @@ def _trial_measurements(name, subject, condition, trial, order):
             trial = _trial_number(trial)
         else:
             trial = [_trial_number(v) for v in trial]
+    _require_resource("trials", "a trials table")
     with _source.connect("trials") as con:
         _with_trial_keys(con, name)
         if (name == "pressure_features" and isinstance(subject, str)
@@ -288,7 +361,7 @@ def _trial_measurements(name, subject, condition, trial, order):
             # A physical trial_id predicate prunes Parquet row groups on remote reads.
             row = _find_trial(con, subject, condition, trial)
             if row is None:
-                return con.table(name).limit(0).df()
+                return _normalize_dataframe(con.table(name).limit(0).df())
             trial_id, _ = row
             return _select_rows(con, name, trial_id=trial_id, order=order)
         return _select_rows(con, name, subject=subject, condition=condition, trial=trial, order=order)
@@ -351,10 +424,12 @@ def contact_image(subject, condition, trial, contact, *, registered=False, kind=
         _require_resource("footprints", "a registered footprints table")
         name = "footprints"
     elif "contact_maps" in _source.metadata["resources"]:
+        _require_resource("contact_maps", "a contact maps table")
         name = "contact_maps"
     else:
         if kind != "peak":
             _require_resource("contact_maps", "a contact maps table")
+        _require_resource("pressure", "a pressure table")
         name = "pressure"
     with _source.connect(("contacts", name)) as con:
         step = None if contact > _INT64_MAX else con.execute(
@@ -434,8 +509,10 @@ def registered_footprints(subject, condition, side):
     if condition not in ("ws", "wc", "wf", "rc"):
         raise LookupError(f"No gait contacts for condition {condition}")
     _require_resource("contacts", "a gait contacts table")
+    _require_resource("trials", "a trials table")
     images = []
     if "contact_maps" in _source.metadata["resources"]:
+        _require_resource("contact_maps", "a contact maps table")
         # The contact maps hold each contact's original-grid peaks, so one query serves every trial.
         with _source.connect(("trials", "contacts", "contact_maps")) as con:
             if not con.execute("SELECT 1 FROM trials WHERE subject = ? AND condition = ? LIMIT 1",
@@ -454,6 +531,7 @@ def registered_footprints(subject, condition, side):
             peak[cells["y"][begin:end], cells["x"][begin:end]] = cells["peak_pressure"][begin:end]
             images.append(peak)
     else:
+        _require_resource("pressure", "a pressure table")
         with _source.connect(("trials", "contacts", "pressure")) as con:
             trial_ids = [row[0] for row in con.execute(
                 "SELECT trial_id FROM trials WHERE subject = ? AND condition = ? ORDER BY trial",
@@ -485,6 +563,7 @@ def footprints(subject, condition, side):
         raise TypeError("Footprints require one participant and one condition")
     side = _side_code(side)
     _require_resource("footprints", "a registered footprints table")
+    _require_resource("trials", "a trials table")
     with _source.connect(("trials", "footprints")) as con:
         cells = _select_rows(con, "footprints", subject=subject, condition=condition, side=side)
         if not len(cells) and con.execute(
@@ -528,18 +607,40 @@ def connect():
     pressure, pressure_features and gait contacts views include trial_id, subject,
     condition and trial for joins, as do the contact_maps and standing_maps views.
     The standing view contains sparse quiet-standing pressure cells. Releases
-    predating a feature table omit its view.
+    predating a feature table omit its view. For a partial local download, views
+    whose Parquet files are absent are skipped with a single warning.
     """
+    _require_resource("trials", "a trials table")
     resources = _source.metadata["resources"]
-    con = _source.connect(("trials", "footprints") if "footprints" in resources else "trials")
+    missing = []
+
+    def available(name):
+        if name not in resources:
+            return False
+        absent = _missing_local_resource(name)
+        if absent is not None:
+            missing.append((name, absent[1]))
+            return False
+        return True
+
+    initial = ("trials", "footprints") if available("footprints") else "trials"
+    con = _source.connect(initial)
     try:
         _subject_view(con, _source.metadata["subject_columns"])
-        _with_trial_keys(con, "pressure")
+        if available("pressure"):
+            _with_trial_keys(con, "pressure")
+            con.execute("CREATE VIEW standing AS SELECT * FROM pressure WHERE condition = 'ss'")
         for name in ("pressure_features", "contacts", "contact_maps", "standing_maps"):
-            if name in resources:
+            if available(name):
                 _with_trial_keys(con, name)
-        con.execute("CREATE VIEW standing AS SELECT * FROM pressure WHERE condition = 'ss'")
     except BaseException:
         con.close()
         raise
+    if missing:
+        details = ", ".join(f"{name} ({filename})" for name, filename in missing)
+        warnings.warn(
+            f"Skipping views for missing local release files: {details}",
+            UserWarning,
+            stacklevel=2,
+        )
     return con

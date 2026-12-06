@@ -50,15 +50,15 @@ TRIAL = pa.schema(
 )
 
 
-def encode_pressure_trial(trial_id, subject, condition, trial, data, frequency):
-    """Encode one frame-first N/cm² trial as sparse integer kPa and its index row."""
+def encode_pressure_trial(trial_id, subject, condition, trial, data, frequency, *, scale=10):
+    """Encode one frame-first trial as sparse integer kPa and its index row."""
     if data.ndim != 3 or data.shape[1:] != GRID or len(data) > 65535 or data.dtype.kind not in "uif":
         raise ValueError(f"{subject}/{condition}/{trial}: invalid pressure grid {data.shape} ({data.dtype})")
     frame, y, x = np.nonzero(data)
     source = data[frame, y, x]
-    scaled = np.rint(source.astype(np.float64) * 10)
+    scaled = np.rint(source.astype(np.float64) * scale)
     if not np.all((scaled > 0) & (scaled <= 65535)) or not np.array_equal(
-        (scaled / 10).astype(source.dtype), source
+        (scaled / scale).astype(source.dtype), source
     ):
         raise ValueError(f"{subject}/{condition}/{trial}: values cannot be represented in integer kPa")
     pressure = pa.Table.from_arrays(
