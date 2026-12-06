@@ -139,3 +139,13 @@ def test_segment_closing_keeps_footprints_on_the_image_border(closing):
 def test_segment_requires_nonnegative_integer_closing(closing, error):
     with pytest.raises(error):
         reg.segment(np.ones((5, 5)), closing=closing)
+
+
+def test_isotropic_translated_blocks_keep_zero_principal_axis():
+    a = np.zeros((32, 32), dtype=float)
+    b = np.zeros((32, 32), dtype=float)
+    a[10:15, 10:15] = 700.0
+    b[11:16, 11:16] = 700.0
+    assert reg.principal_axis(a) == 0.0
+    assert reg.principal_axis(b) == 0.0
+    np.testing.assert_allclose(reg.register_pa(b, a), b, atol=1e-12)

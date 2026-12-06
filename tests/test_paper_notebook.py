@@ -24,3 +24,8 @@ def test_saved_page_has_no_cell_errors():
     html = PAGE.read_text(encoding="utf-8")
     assert '"type": "data"' in html, f"Cannot find cell outputs in {PAGE.name}."
     assert '"type": "error"' not in html, f"{PAGE.name} has cell errors."
+
+
+def test_manuscript_reads_figure_scan_from_verified_archive():
+    source = NOTEBOOK.read_text(encoding="utf-8")
+    assert 'dataset.scan(example_subject, "L", archive_only=True)' in source

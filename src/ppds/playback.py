@@ -19,7 +19,13 @@ def pressure_player(pressure, frequency_hz, *, title, stance=False, first_frame=
     Pass first_frame when playing a slice from a trial. The view encloses all
     loaded sensors in the selection and keeps a common spatial and color scale.
     """
-    pressure = np.asarray(pressure)
+    pressure = np.asanyarray(pressure)
+    if np.ma.is_masked(pressure):
+        raise ValueError(
+            "Expected a nonempty uint16 pressure array without masked values"
+        )
+    if isinstance(pressure, np.ma.MaskedArray):
+        pressure = np.asarray(pressure)
     if pressure.ndim != 3 or pressure.dtype != np.uint16 or 0 in pressure.shape:
         raise ValueError(
             "Expected a nonempty uint16 pressure array indexed [frame, y, x]"

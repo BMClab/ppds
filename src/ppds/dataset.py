@@ -29,6 +29,7 @@ TABLES = ("subjects", "trials", "standing", "footprints", "contacts",
           "pressure", "pressure_features", "contact_maps", "standing_maps")
 RECORD = 24544934  # PPDS 1.1.1 on Zenodo
 MAP_KINDS = ("peak", "pti", "mean")
+_INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
 
 _source = Release.local(local_data_dir())
 
@@ -154,15 +155,31 @@ def _select_rows(con, name, *, order=None, **filters):
             continue
         if isinstance(value, (bool, np.bool_)):
             raise TypeError(f"Invalid filter value for {column}: {value!r}")
-        if isinstance(value, (str, int, np.integer)):
+        if isinstance(value, (int, np.integer)):
+            number = int(value)
+            if not (_INT64_MIN <= number <= _INT64_MAX):
+                return con.table(name).limit(0).df()
             clauses.append(f"{column} = ?")
-            values.append(int(value) if isinstance(value, np.integer) else value)
+            values.append(number)
+        elif isinstance(value, str):
+            clauses.append(f"{column} = ?")
+            values.append(value)
         else:
             items = list(value)
             if any(isinstance(item, (bool, np.bool_)) for item in items):
                 raise TypeError(f"Invalid filter value for {column}: {value!r}")
+            filtered = []
+            for item in items:
+                if isinstance(item, (int, np.integer)):
+                    number = int(item)
+                    if _INT64_MIN <= number <= _INT64_MAX:
+                        filtered.append(number)
+                else:
+                    filtered.append(item)
+            if not filtered:
+                return con.table(name).limit(0).df()
             clauses.append(f"{column} IN (SELECT unnest(?))")
-            values.append(items)
+            values.append(filtered)
     sql = f"SELECT * FROM {name}"
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
@@ -191,6 +208,8 @@ def trials(subject=None, condition=None, query=None):
 
 
 def _find_trial(con, subject, condition, trial):
+    if trial > _INT64_MAX:
+        return None
     return con.execute(
         "SELECT trial_id, n_frames FROM trials WHERE subject = ? AND condition = ? AND trial = ?",
         [subject, condition, trial],
@@ -338,7 +357,7 @@ def contact_image(subject, condition, trial, contact, *, registered=False, kind=
             _require_resource("contact_maps", "a contact maps table")
         name = "pressure"
     with _source.connect(("contacts", name)) as con:
-        step = con.execute(
+        step = None if contact > _INT64_MAX else con.execute(
             "SELECT side, start_frame, stop_frame, contact_time FROM contacts WHERE trial_id = ? AND contact = ?",
             [trial_id, contact],
         ).fetchone()
@@ -477,16 +496,17 @@ def footprints(subject, condition, side):
     return grid
 
 
-def scan(subject, side):
+def scan(subject, side, *, archive_only=False):
     """Return one foot and lower-leg mesh as (vertices in metres, triangular faces).
 
-    Local extracted STLs are read directly. For a packaged release, only the named
-    member of scans.zip is read, using byte ranges for HTTP.
+    Local extracted STLs are read directly unless archive_only is true. For a
+    packaged release, only the named member of scans.zip is read, using byte
+    ranges for HTTP.
     """
     if not isinstance(subject, str) or not re.fullmatch(r"s[0-9]{3}", subject):
         raise ValueError("Expected a participant ID (sNNN)")
     member = f"scans/{subject}{_side_code(side).lower()}_foot.stl"
-    if isinstance(_source.root, Path) and Path(location(member)).is_file():
+    if not archive_only and isinstance(_source.root, Path) and Path(location(member)).is_file():
         raw = Path(location(member)).read_bytes()
     else:
         _require_resource("scans", "a foot scans archive")

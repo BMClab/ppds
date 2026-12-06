@@ -151,17 +151,46 @@ def open_zebris_trials(fname, subject=None):
                 for frame in range(cursor, stop):
                     if frame == len(frame_offsets):
                         frame_offsets.append(stream.tell())
-                    if frame:
-                        line()  # separator after previous grid
-                    for _ in range(4):
-                        line()
+                    if frame and line().strip():
+                        raise ValueError(f"{fname.name}: expected blank separator before frame {frame}")
+                    frame_header = line().split("\t")
+                    if (
+                        len(frame_header) < 2
+                        or frame_header[0].strip() != "Frame"
+                        or frame_header[1].strip() != str(frame)
+                    ):
+                        raise ValueError(
+                            f"{fname.name}: expected Frame {frame} header, got {'\t'.join(frame_header)!r}"
+                        )
+                    time_header = line().split("\t")
+                    try:
+                        timestamp = float(time_header[1]) if len(time_header) >= 2 else float("nan")
+                    except ValueError:
+                        timestamp = float("nan")
+                    if time_header[0].strip() != "Time" or not np.isfinite(timestamp):
+                        raise ValueError(f"{fname.name}: invalid Time header in frame {frame}")
+                    if line().strip() != "Pressure":
+                        raise ValueError(f"{fname.name}: expected Pressure header in frame {frame}")
+                    if line().strip() != "Data":
+                        raise ValueError(f"{fname.name}: expected Data header in frame {frame}")
                     for row in range(rows):
                         values = line()
                         if frame >= start:
-                            samples = values.split("\t")[1:]
+                            parts = values.split("\t")
+                            if parts[0].strip() != str(row):
+                                raise ValueError(
+                                    f"{fname.name}: expected row {row} in frame {frame}, got {parts[0]!r}"
+                                )
+                            samples = parts[1:]
                             if len(samples) != cols:
                                 raise ValueError(f"{fname.name}: wrong row width in frame {frame}")
                             data[row, :, frame - start] = samples
+                        else:
+                            label, sep, _ = values.partition("\t")
+                            if not sep or label.strip() != str(row):
+                                raise ValueError(
+                                    f"{fname.name}: expected row {row} in frame {frame}, got {label!r}"
+                                )
                 cursor = stop
                 if not np.isfinite(data).all() or np.any(data < 0):
                     raise ValueError(f"{fname.name}: invalid pressure in exercise {number}")

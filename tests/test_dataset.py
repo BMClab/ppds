@@ -528,3 +528,132 @@ def test_notebook_source_prefers_explicit_record_then_local_release(tmp_path, mo
     (tmp_path / "metadata.json").write_text("{}")
     dataset.use_notebook()
     assert dataset.location("trials.parquet") == str(tmp_path / "trials.parquet")
+
+
+def test_local_release_in_glob_directory_and_archive_only_scan(tmp_path):
+    import struct
+    import zipfile
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    selected = tmp_path / "PPDS [v1.1.1]"
+    sibling = tmp_path / "PPDS v"
+    for directory, subject in ((selected, "s010"), (sibling, "s020")):
+        directory.mkdir()
+        pd.DataFrame([{
+            "trial_id": 0,
+            "subject": subject,
+            "condition": "wc",
+            "trial": 1,
+            "frequency_hz": 100.0,
+            "n_frames": 2,
+            "duration_s": 0.02,
+            "n_cells": 0,
+        }]).to_parquet(directory / "trials.parquet")
+        pq_table = pa.table({
+            "trial_id": pa.array([], type=pa.uint16()),
+            "frame": pa.array([], type=pa.uint16()),
+            "y": pa.array([], type=pa.uint16()),
+            "x": pa.array([], type=pa.uint8()),
+            "value": pa.array([], type=pa.uint16()),
+        })
+        pq.write_table(pq_table, directory / "pressure.parquet")
+        tri_archive = struct.pack("<12fH", 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0)
+        with zipfile.ZipFile(directory / "scans.zip", "w") as archive:
+            archive.writestr(
+                f"scans/{subject}l_foot.stl",
+                bytes(80) + struct.pack("<I", 1) + tri_archive,
+            )
+        (directory / "metadata.json").write_text(json.dumps({
+            "subject_columns": ["subject"],
+            "resources": {
+                "trials": {"path": "trials.parquet"},
+                "pressure": {"path": "pressure.parquet"},
+                "scans": {"path": "scans.zip"},
+            },
+        }))
+
+    # Place a modified extracted STL beside scans.zip.
+    extracted_dir = selected / "scans"
+    extracted_dir.mkdir()
+    tri_edited = struct.pack("<12fH", 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0)
+    (extracted_dir / "s010l_foot.stl").write_bytes(
+        bytes(80) + struct.pack("<I", 1) + tri_edited
+    )
+
+    dataset.use_local(selected)
+    try:
+        assert dataset.trials()["subject"].tolist() == ["s010"]
+        with dataset.connect() as con:
+            assert con.sql("SELECT subject FROM trials").fetchall() == [("s010",)]
+        # Default scan() prefers the extracted local STL; archive_only=True reads scans.zip.
+        edited_vertices, _ = dataset.scan("s010", "L")
+        archive_vertices, _ = dataset.scan("s010", "L", archive_only=True)
+        assert float(edited_vertices.max()) == pytest.approx(9.0)
+        assert float(archive_vertices.max()) == pytest.approx(1.0)
+    finally:
+        dataset.use_local()
+
+
+def test_oversized_integer_trial_and_contact_filters_return_empty_or_lookup_error(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    pd.DataFrame([{
+        "trial_id": 0,
+        "subject": "s001",
+        "condition": "wc",
+        "trial": 1,
+        "frequency_hz": 100.0,
+        "n_frames": 2,
+        "duration_s": 0.02,
+        "n_cells": 0,
+    }]).to_parquet(tmp_path / "trials.parquet")
+    pq.write_table(
+        pa.table({
+            "trial_id": pa.array([], type=pa.uint16()),
+            "frame": pa.array([], type=pa.uint16()),
+            "y": pa.array([], type=pa.uint16()),
+            "x": pa.array([], type=pa.uint8()),
+            "value": pa.array([], type=pa.uint16()),
+        }),
+        tmp_path / "pressure.parquet",
+    )
+    pd.DataFrame([{"trial_id": 0, "frame": 0, "grf_z": 100.0}]).to_parquet(
+        tmp_path / "pressure_features.parquet"
+    )
+    pd.DataFrame([{
+        "trial_id": 0,
+        "contact": 1,
+        "side": "L",
+        "start_frame": 0,
+        "stop_frame": 2,
+        "contact_time": 0.02,
+    }]).to_parquet(tmp_path / "contacts.parquet")
+    (tmp_path / "metadata.json").write_text(json.dumps({
+        "subject_columns": ["subject"],
+        "resources": {
+            "trials": {"path": "trials.parquet"},
+            "pressure": {"path": "pressure.parquet"},
+            "pressure_features": {"path": "pressure_features.parquet"},
+            "contacts": {"path": "contacts.parquet"},
+        },
+    }))
+
+    huge = 2**128
+    dataset.use_local(tmp_path)
+    try:
+        assert dataset.pressure_features("s001", "wc", huge).empty
+        assert dataset.pressure_features(trial=[huge]).empty
+        assert dataset.contacts("s001", "wc", huge).empty
+        assert dataset.contacts(trial=[huge]).empty
+        one = dataset.contacts("s001", "wc", 1)
+        both = dataset.contacts("s001", "wc", [1, huge])
+        pd.testing.assert_frame_equal(both, one)
+        with pytest.raises(LookupError):
+            dataset.pressure("s001", "wc", huge)
+        with pytest.raises(LookupError):
+            dataset.contact_image("s001", "wc", 1, huge)
+    finally:
+        dataset.use_local()

@@ -153,7 +153,8 @@ def _(mo):
 
     # Peak-pressure map across the full trial (353 x 64)
     peak_map <- apply(P, c(1, 2), max)
-    image(t(peak_map), col = hcl.colors(64, "YlOrRd", rev = TRUE),
+    image(x = 0:63, y = 0:352, z = t(peak_map), asp = 1,
+          col = hcl.colors(64, "YlOrRd", rev = TRUE),
           xlab = "Sensor x", ylab = "Sensor y",
           main = "Peak pressure map (kPa)")
     ```
@@ -180,7 +181,7 @@ def _(mo):
     ## MATLAB examples
 
     MATLAB supports Parquet natively via `parquetread` (R2019a+) and predicate pushdown via
-    `rowfilter` (R2022b+), as well as binary STL meshes via `stlread` (R2018b+).
+    `rowfilter` (R2022a+), as well as binary STL meshes via `stlread` (R2018b+).
 
     ### 1. Read `trials.parquet` and `features_pressure_features.parquet`
 
@@ -194,7 +195,7 @@ def _(mo):
     tid = sel.trial_id(1);
     hz  = double(sel.frequency_hz(1));
 
-    % Filter while reading (MATLAB R2022b+); avoids loading all 883,555 frames
+    % Filter while reading (MATLAB R2022a+); avoids loading all 883,555 frames
     rf = rowfilter("trial_id");
     features = parquetread(fullfile(dataDir, "features_pressure_features.parquet"), ...
                            RowFilter=(rf.trial_id == tid));
@@ -234,7 +235,7 @@ def _(mo):
     % Peak-pressure map across the trial
     peakMap = max(P, [], 3);
     figure;
-    imagesc(peakMap);
+    imagesc(0:63, 0:352, peakMap);
     axis image; set(gca, "YDir", "normal");
     colorbar; ylabel(colorbar, "Peak pressure (kPa)");
     xlabel("Sensor x"); ylabel("Sensor y");

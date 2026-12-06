@@ -505,7 +505,7 @@ def _(dataset, np):
         side: dataset.footprints(example_subject, example_condition, side)
         for side in ("L", "R")
     }
-    example_mesh = dataset.scan(example_subject, "L")
+    example_mesh = dataset.scan(example_subject, "L", archive_only=True)
     original_map = dataset.contact_image(*example_key, 1)
     registered_map = dataset.contact_image(*example_key, 1, registered=True)
     assert np.array_equal(trial_peak, dataset.pressure(*example_key).max(axis=0))
@@ -1552,7 +1552,7 @@ def _(mo):
     public sharing of coded measurements and meshes. FAPESP grant 2015/14810-0 supported
     the study. Dataset 1.1.1 is available under CC0 1.0. The MIT-licensed
     toolkit 0.3.0 requires Python ≥3.12. The software release includes this manuscript
-    notebook, 11 standalone example notebooks and a participant dashboard.
+    notebook, 12 standalone example notebooks and a participant dashboard.
     [Dataset record](https://doi.org/10.5281/zenodo.24544934) ·
     [Software record](https://github.com/BMClab/ppds/releases/tag/v0.3.0)
 

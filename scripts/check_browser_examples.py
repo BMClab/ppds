@@ -33,6 +33,22 @@ def editor(context, base, name):
                 raise AssertionError(f"{name} reported errors:\n" + "\n".join(errors))
 
 
+@contextmanager
+def app(context, base, path):
+    with context.new_page() as page:
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(f"{base}/{path}", wait_until="domcontentloaded")
+        try:
+            yield page
+        finally:
+            page.locator('[data-status="running"], [data-status="queued"]').first.wait_for(state="hidden")
+            for cell in page.locator(".marimo-cell.has-error").all():
+                errors.append(cell.locator('[data-cell-role="output"]').inner_text())
+            if errors:
+                raise AssertionError(f"{path} reported errors:\n" + "\n".join(errors))
+
+
 def check(context, base):
     with editor(context, base, "participant_summary") as page:
         page.get_by_text("95 of 95 participants", exact=True).wait_for()
@@ -56,6 +72,16 @@ def check(context, base):
             timeout=150_000,
         )
         print("The selected left-foot mesh contains 38,130 triangles.", flush=True)
+
+    with app(context, base, "examples/dashboard/dashboard.html") as page:
+        page.get_by_text("Peak pressure along the walkway", exact=True).wait_for()
+        page.get_by_text("Gait forces and centre of pressure", exact=True).wait_for()
+        page.locator("select:has(option[value='Quiet standing'])").first.select_option(
+            label="Quiet standing"
+        )
+        page.get_by_text("Mean pressure during standing", exact=True).wait_for()
+        page.get_by_text("Vertical ground reaction force over time", exact=True).wait_for()
+        print("Dashboard loaded walking data and switched to quiet standing.", flush=True)
 
 
 def main():

@@ -58,10 +58,33 @@ def test_strike_index_of_a_single_row_is_its_center():
     assert maps.strike_index(frames, 0) == 0.5
 
 
-@pytest.mark.parametrize("frames", [np.zeros((0, 2, 2)), np.zeros((2, 2)), np.zeros((1, 2, 2), dtype=bool)])
+@pytest.mark.parametrize(
+    "frames",
+    [
+        np.zeros((0, 2, 2)),
+        np.zeros((2, 2)),
+        np.zeros((1, 2, 2), dtype=bool),
+        np.zeros((1, 2, 2), dtype=np.complex128),
+        np.array([[[np.nan, 0.0], [0.0, 0.0]]]),
+        np.array([[[np.inf, 0.0], [0.0, 0.0]]]),
+        np.array([[[-1.0, 0.0], [0.0, 0.0]]]),
+        np.ma.array(np.ones((2, 2, 2), dtype=np.uint16), mask=[[[True, False], [False, False]], [[False, False], [False, False]]]),
+    ],
+)
 def test_invalid_series_are_rejected(frames):
     with pytest.raises((ValueError, TypeError)):
         maps.peak_pressure_map(frames)
+    with pytest.raises((ValueError, TypeError)):
+        maps.pressure_time_integral_map(frames, 100)
+    with pytest.raises((ValueError, TypeError)):
+        maps.mean_pressure_map(frames)
+    with pytest.raises((ValueError, TypeError)):
+        maps.strike_index(frames, 0)
+
+
+def test_unmasked_masked_array_is_accepted():
+    unmasked = np.ma.array(series(), mask=False)
+    np.testing.assert_array_equal(maps.peak_pressure_map(unmasked), maps.peak_pressure_map(series()))
 
 
 def test_strike_index_requires_a_loaded_first_frame_and_nonnegative_pressure():
@@ -76,7 +99,10 @@ def test_strike_index_requires_a_loaded_first_frame_and_nonnegative_pressure():
         maps.strike_index(signed)
 
 
-@pytest.mark.parametrize("hz", [0, -10, np.nan, np.inf])
+@pytest.mark.parametrize(
+    "hz",
+    [0, -10, np.nan, np.inf, True, np.complex128(100 + 0j), np.timedelta64(100, "ns"), np.ma.array(100, mask=True)],
+)
 def test_integral_requires_a_positive_frequency(hz):
     with pytest.raises(ValueError, match="frequency"):
         maps.pressure_time_integral_map(series(), hz)

@@ -101,3 +101,14 @@ def test_playback_rejects_invalid_clock_parameters(hz, first_frame, message):
     clip = np.ones((2, 4, 4), dtype=np.uint16)
     with pytest.raises(ValueError, match=message):
         playback.pressure_player(clip, hz, title="clip", first_frame=first_frame)
+
+
+def test_playback_rejects_masked_pressure_values(monkeypatch):
+    monkeypatch.setattr(playback.mo, "iframe", lambda html, **kwargs: html)
+    clip = np.ones((2, 4, 4), dtype=np.uint16)
+    mask = np.zeros_like(clip, dtype=bool)
+    mask[0, 1, 2] = True
+    with pytest.raises(ValueError, match="masked"):
+        playback.pressure_player(np.ma.array(clip, mask=mask), 100, title="masked")
+    unmasked = np.ma.array(clip, mask=False)
+    assert playback.pressure_player(unmasked, 100, title="unmasked")

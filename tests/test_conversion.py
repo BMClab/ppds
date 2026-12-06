@@ -4,6 +4,7 @@ import json
 from importlib.resources import files
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -249,3 +250,154 @@ def test_four_digit_trial_numbers_round_trip_by_filename(tmp_path):
     reimported = conversion.npz_to_parquet(exported, tmp_path / "reimported", sampling_rate_hz=100)
     for name in ("trials.parquet", "pressure.parquet"):
         assert pq.read_table(tables / name).equals(pq.read_table(reimported / name))
+
+
+@pytest.mark.parametrize("with_manifest", [True, False])
+def test_parquet_to_npz_handles_glob_metacharacters_in_local_dir(tmp_path, with_manifest):
+    selected_dir = tmp_path / "PPDS [v1.1.1]"
+    sibling_dir = tmp_path / "PPDS v"
+    a1, a2 = tmp_path / "s001wc001.npz", tmp_path / "s002wc001.npz"
+    g1 = np.zeros((353, 64, 2))
+    g1[10, 5, 0] = 4.2
+    g2 = np.zeros((353, 64, 2))
+    g2[20, 8, 1] = 9.9
+    np.savez(a1, data=g1)
+    np.savez(a2, data=g2)
+    conversion.npz_to_parquet(a1, selected_dir, sampling_rate_hz=100)
+    conversion.npz_to_parquet(a2, sibling_dir, sampling_rate_hz=100)
+    if not with_manifest:
+        (selected_dir / "metadata.json").unlink()
+        (sibling_dir / "metadata.json").unlink()
+    exported = conversion.parquet_to_npz(selected_dir, tmp_path / f"out_{with_manifest}")
+    assert [p.name for p in exported] == ["s001wc001.npz"]
+    with np.load(exported[0]) as restored:
+        np.testing.assert_array_equal(restored["data"], g1)
+
+
+@pytest.mark.parametrize("with_manifest", [True, False])
+def test_parquet_to_npz_rejects_duplicate_trial_ids_and_null_cells(tmp_path, with_manifest):
+    def write_case(case_dir, trials_dict, pressure_dict):
+        case_dir.mkdir()
+        pq.write_table(pa.table(trials_dict), case_dir / "trials.parquet")
+        pq.write_table(pa.table(pressure_dict), case_dir / "pressure.parquet")
+        if with_manifest:
+            (case_dir / "metadata.json").write_text(
+                json.dumps({
+                    "resources": {
+                        "trials": {"path": "trials.parquet"},
+                        "pressure": {"path": "pressure.parquet"},
+                    },
+                    "subject_columns": ["subject"],
+                })
+            )
+
+    # Duplicate trial_id across distinct logical keys
+    dup_dir = tmp_path / f"dup_{with_manifest}"
+    write_case(
+        dup_dir,
+        {
+            "subject": ["s001", "s001"],
+            "condition": ["wc", "wc"],
+            "trial": pa.array([1, 2], type=pa.uint16()),
+            "trial_id": pa.array([0, 0], type=pa.uint16()),
+            "n_frames": pa.array([2, 2], type=pa.uint16()),
+            "n_cells": pa.array([1, 1], type=pa.uint32()),
+        },
+        {
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "frame": pa.array([0], type=pa.uint16()),
+            "y": pa.array([1], type=pa.uint16()),
+            "x": pa.array([1], type=pa.uint8()),
+            "value": pa.array([50], type=pa.uint16()),
+        },
+    )
+    with pytest.raises(ValueError, match="Duplicate trial_id"):
+        conversion.parquet_to_npz(dup_dir, tmp_path / f"dup_out_{with_manifest}")
+
+    # Null pressure value (would otherwise silently become 0 via masked array)
+    null_dir = tmp_path / f"null_{with_manifest}"
+    write_case(
+        null_dir,
+        {
+            "subject": ["s001"],
+            "condition": ["wc"],
+            "trial": pa.array([1], type=pa.uint16()),
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "n_frames": pa.array([2], type=pa.uint16()),
+            "n_cells": pa.array([1], type=pa.uint32()),
+        },
+        {
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "frame": pa.array([0], type=pa.uint16()),
+            "y": pa.array([1], type=pa.uint16()),
+            "x": pa.array([1], type=pa.uint8()),
+            "value": pa.array([None], type=pa.uint16()),
+        },
+    )
+    with pytest.raises(ValueError, match="Null pressure reading"):
+        conversion.parquet_to_npz(null_dir, tmp_path / f"null_out_{with_manifest}")
+
+    # Negative pressure value
+    neg_dir = tmp_path / f"neg_{with_manifest}"
+    write_case(
+        neg_dir,
+        {
+            "subject": ["s001"],
+            "condition": ["wc"],
+            "trial": pa.array([1], type=pa.uint16()),
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "n_frames": pa.array([2], type=pa.uint16()),
+            "n_cells": pa.array([1], type=pa.uint32()),
+        },
+        {
+            "trial_id": pa.array([0], type=pa.uint16()),
+            "frame": pa.array([0], type=pa.uint16()),
+            "y": pa.array([1], type=pa.uint16()),
+            "x": pa.array([1], type=pa.uint8()),
+            "value": pa.array([-10], type=pa.int32()),
+        },
+    )
+    with pytest.raises(ValueError, match="Invalid pressure value"):
+        conversion.parquet_to_npz(neg_dir, tmp_path / f"neg_out_{with_manifest}")
+
+
+@pytest.mark.parametrize(
+    ("bad_rate", "embedded"),
+    [
+        (np.timedelta64(100, "ns"), True),
+        (np.timedelta64(100, "ns"), False),
+        (np.bool_(True), True),
+        (np.complex128(100 + 0j), True),
+        (np.ma.array(100.0, mask=True), False),
+    ],
+)
+def test_npz_to_parquet_rejects_non_real_sampling_rates(tmp_path, bad_rate, embedded):
+    archive = tmp_path / "s001wc001.npz"
+    grid = np.zeros((1, 353, 64), dtype=np.float64)
+    if embedded:
+        np.savez(archive, data=grid, sampling_rate_hz=bad_rate)
+        rate_arg = None
+    else:
+        np.savez(archive, data=grid)
+        rate_arg = bad_rate
+    with pytest.raises(ValueError, match="sampling_rate_hz"):
+        conversion.npz_to_parquet(archive, tmp_path / "out", sampling_rate_hz=rate_arg)
+
+
+def test_zebris_reader_rejects_reordered_frames_and_rows(tmp_path):
+    sample = files("ppds").joinpath("samples/demowc.txt").read_text()
+
+    bad_frame = tmp_path / "s001wc_bad_frame.txt"
+    bad_frame.write_text(sample.replace("Frame\t2\n", "Frame\t9\n", 1))
+    with pytest.raises(ValueError, match="expected Frame 2"):
+        conversion.ascii_to_parquet({("s001", "wc"): bad_frame}, tmp_path / "out_frame")
+
+    # Swap row 0 and row 1 labels inside frame 1.
+    lines = sample.splitlines()
+    frame1 = lines.index("Frame\t1")
+    row0, row1 = frame1 + 4, frame1 + 5
+    lines[row0], lines[row1] = lines[row1], lines[row0]
+    bad_row = tmp_path / "s001wc_bad_row.txt"
+    bad_row.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="expected row 0 in frame 1"):
+        conversion.ascii_to_parquet({("s001", "wc"): bad_row}, tmp_path / "out_row")

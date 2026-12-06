@@ -4,13 +4,14 @@ import json
 import re
 from collections.abc import Mapping
 from contextlib import contextmanager
-from numbers import Integral, Real
+from numbers import Integral
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
 import numpy as np
 import pyarrow as pa
+import pyarrow.dataset as pds
 import pyarrow.parquet as pq
 from readdata import Release
 
@@ -86,6 +87,14 @@ def _check_units(units):
         raise ValueError(f"Expected pressure in N/cm², received {units!r}")
 
 
+def _positive_rate(value):
+    rate = np.asanyarray(value)
+    if rate.ndim != 0 or rate.dtype.kind not in "iuf" or np.ma.is_masked(rate):
+        return None
+    hz = float(rate)
+    return hz if np.isfinite(hz) and hz > 0 else None
+
+
 def _npz_records(inputs, sampling_rate_hz):
     for key, path in inputs:
         with np.load(path, allow_pickle=False) as archive:
@@ -112,17 +121,13 @@ def _npz_records(inputs, sampling_rate_hz):
                     f"{path.name}: array_axes disagrees with the grid shape"
                 )
             if "sampling_rate_hz" in archive:
-                hz = archive["sampling_rate_hz"].item()
+                raw_hz = archive["sampling_rate_hz"]
             elif isinstance(sampling_rate_hz, Mapping):
-                hz = sampling_rate_hz.get(key)
+                raw_hz = sampling_rate_hz.get(key)
             else:
-                hz = sampling_rate_hz
-            if (
-                not isinstance(hz, Real)
-                or isinstance(hz, bool)
-                or not np.isfinite(hz)
-                or hz <= 0
-            ):
+                raw_hz = sampling_rate_hz
+            hz = None if raw_hz is None else _positive_rate(raw_hz)
+            if hz is None:
                 raise ValueError(
                     f"{path.name}: supply a positive sampling_rate_hz for {key!r}"
                 )
@@ -209,12 +214,21 @@ def _pressure_tables(source):
         with release.connect(names) as con:
             yield con
     else:
+        directory = Path(source)
         with duckdb.connect() as con:
             for name in names:
-                con.read_parquet(
-                    str(Path(source) / f"{name}.parquet"), hive_partitioning=False
-                ).create_view(name)
+                target = directory / f"{name}.parquet"
+                if any(ch in str(target) for ch in "*?["):
+                    if not target.is_file():
+                        raise FileNotFoundError(target)
+                    con.from_arrow(pds.dataset(target, format="parquet")).create_view(name)
+                else:
+                    con.read_parquet(str(target), hive_partitioning=False).create_view(name)
             yield con
+
+
+def _nonnegative_int(value):
+    return not isinstance(value, bool) and isinstance(value, Integral) and value >= 0
 
 
 def parquet_to_npz(source, destination, *, trials=None):
@@ -234,9 +248,21 @@ def parquet_to_npz(source, destination, *, trials=None):
             "SELECT subject, condition, trial, trial_id, n_frames, n_cells "
             "FROM trials ORDER BY trial_id"
         ).fetchall()
-        index = {tuple(row[:3]): row[3:] for row in rows}
-        if len(index) != len(rows):
-            raise ValueError("Duplicate trial keys in the source index")
+        index = {}
+        seen_ids = set()
+        for subject, condition, number, trial_id, n_frames, n_cells in rows:
+            key = (subject, condition, number)
+            if key in index:
+                raise ValueError("Duplicate trial keys in the source index")
+            if not _nonnegative_int(trial_id):
+                raise ValueError(f"Invalid trial_id for {key!r}: {trial_id!r}")
+            trial_id = int(trial_id)
+            if trial_id in seen_ids:
+                raise ValueError(f"Duplicate trial_id {trial_id} in the source index")
+            seen_ids.add(trial_id)
+            if not (_nonnegative_int(n_frames) and _nonnegative_int(n_cells)):
+                raise ValueError(f"Invalid trial shape or cell count for {key!r}")
+            index[key] = (trial_id, int(n_frames), int(n_cells))
         selected = list(index) if trials is None else list(trials)
         if not selected:
             raise ValueError("Select at least one trial")
@@ -251,7 +277,18 @@ def parquet_to_npz(source, destination, *, trials=None):
             cells = con.execute(
                 "SELECT frame, y, x, value FROM pressure WHERE trial_id = ?", [trial_id]
             ).fetchnumpy()
-            frame, y, x, values = (cells[col] for col in ("frame", "y", "x", "value"))
+            raw_cols = tuple(cells[col] for col in ("frame", "y", "x", "value"))
+            if any(np.ma.is_masked(col) for col in raw_cols):
+                raise ValueError(f"Null pressure reading for {key!r}")
+            frame, y, x, values = (np.asarray(col) for col in raw_cols)
+            if any(col.dtype.kind not in "iu" for col in (frame, y, x)):
+                raise ValueError(f"Non-integer sensor coordinates for {key!r}")
+            if (
+                values.dtype.kind not in "iuf"
+                or (values.dtype.kind == "f" and not np.isfinite(values).all())
+                or (values.dtype.kind != "u" and (values < 0).any())
+            ):
+                raise ValueError(f"Invalid pressure value for {key!r}")
             shape = (*tables.GRID, n_frames)
             if len(values) != n_cells:
                 raise ValueError(f"Inconsistent sensor count for {key!r}")
@@ -259,7 +296,7 @@ def parquet_to_npz(source, destination, *, trials=None):
             if np.unique(linear).size != n_cells:
                 raise ValueError(f"Duplicate sensor coordinates for {key!r}")
             data = np.zeros(shape, dtype=np.float64)
-            data.flat[linear] = values / 10
+            data.flat[linear] = values.astype(np.float64) / 10
             np.savez_compressed(stage / name, data=data)
             paths.append(Path(destination) / name)
     return paths

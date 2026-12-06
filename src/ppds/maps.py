@@ -10,13 +10,31 @@ pressure-time integral computed this way; the mean pressure follows from them.
 import numpy as np
 
 
+def _real_scalar(value, label):
+    arr = np.asanyarray(value)
+    if arr.ndim != 0 or arr.dtype.kind not in "iuf" or np.ma.is_masked(arr):
+        raise ValueError(label)
+    scalar = float(arr)
+    if not np.isfinite(scalar):
+        raise ValueError(label)
+    return scalar
+
+
 def _frames(frames):
-    frames = np.asarray(frames)
-    if frames.ndim != 3 or not len(frames):
+    arr = np.asanyarray(frames)
+    if np.ma.is_masked(arr):
+        raise ValueError("Pressure series cannot contain masked values")
+    if isinstance(arr, np.ma.MaskedArray):
+        arr = np.asarray(arr)
+    if arr.ndim != 3 or not len(arr):
         raise ValueError("Expected a nonempty [frame, y, x] pressure series")
-    if np.issubdtype(frames.dtype, np.bool_) or not np.issubdtype(frames.dtype, np.number):
-        raise TypeError("Expected numeric pressures in kPa")
-    return frames
+    if arr.dtype.kind not in "iuf":
+        raise TypeError("Expected real numeric pressures in kPa")
+    if arr.dtype.kind == "f" and not np.isfinite(arr).all():
+        raise ValueError("Pressures must be finite")
+    if arr.dtype.kind != "u" and (arr < 0).any():
+        raise ValueError("Pressures must be nonnegative")
+    return arr
 
 
 def peak_pressure_map(frames):
@@ -26,9 +44,10 @@ def peak_pressure_map(frames):
 
 def pressure_time_integral_map(frames, frequency_hz):
     """Return each sensor's pressure-time integral in kPa s: the frame sum divided by the sampling frequency."""
-    if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+    hz = _real_scalar(frequency_hz, "Expected a positive sampling frequency in Hz")
+    if hz <= 0:
         raise ValueError("Expected a positive sampling frequency in Hz")
-    return _frames(frames).sum(axis=0, dtype=np.float64) / frequency_hz
+    return _frames(frames).sum(axis=0, dtype=np.float64) / hz
 
 
 def mean_pressure_map(frames):
@@ -54,10 +73,12 @@ def strike_index(frames, onset_force_n=STRIKE_ONSET_N, sensor_area_m2=SENSOR_ARE
     increases in the walking direction, so 0 is the heel end and 1 the toe end.
     """
     frames = _frames(frames)
-    if (frames < 0).any():
-        raise ValueError("Pressures must be nonnegative")
-    if not np.isfinite(onset_force_n) or onset_force_n < 0:
+    onset_force_n = _real_scalar(onset_force_n, "Expected a nonnegative onset force in N")
+    if onset_force_n < 0:
         raise ValueError("Expected a nonnegative onset force in N")
+    sensor_area_m2 = _real_scalar(sensor_area_m2, "Expected a positive sensor area in m²")
+    if sensor_area_m2 <= 0:
+        raise ValueError("Expected a positive sensor area in m²")
     force = frames.sum(axis=(1, 2), dtype=np.float64) * 1000 * sensor_area_m2
     loaded = np.flatnonzero((force > 0) & (force >= onset_force_n))
     if not len(loaded):

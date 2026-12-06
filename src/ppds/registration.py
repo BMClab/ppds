@@ -1,6 +1,6 @@
 """Segment and register individual footprint images."""
 
-from math import atan2, cos, pi, sin
+from math import atan2, cos, hypot, pi, sin
 from operator import index
 
 import numpy as np
@@ -59,9 +59,12 @@ def principal_axis(I, threshold=0):
     w = I[y, x]
     xc, yc = centroid(I, threshold)
     dx, dy = x - xc, y - yc
-    xx = (w * dx**2).sum()
-    yy = (w * dy**2).sum()
-    xy = (w * dx * dy).sum()
+    xx = float((w * dx**2).sum())
+    yy = float((w * dy**2).sum())
+    xy = float((w * dx * dy).sum())
+    trace = xx + yy
+    if trace == 0.0 or hypot(xx - yy, 2 * xy) <= 1e-12 * trace:
+        return 0.0
     return 0.5 * atan2(2 * xy, xx - yy)
 
 
