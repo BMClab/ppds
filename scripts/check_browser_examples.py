@@ -49,7 +49,7 @@ def app(context, base, path):
                 raise AssertionError(f"{path} reported errors:\n" + "\n".join(errors))
 
 
-def check(context, base):
+def check(context, base, site):
     with editor(context, base, "participant_summary") as page:
         page.get_by_text("95 of 95 participants", exact=True).wait_for()
         page.locator("select:has(option[value='F']):has(option[value='M'])").first.select_option(label="F")
@@ -72,6 +72,18 @@ def check(context, base):
             timeout=150_000,
         )
         print("The selected left-foot mesh contains 38,130 triangles.", flush=True)
+
+    detailed = {"participant_summary", "exploration", "scans"}
+    for html_page in sorted((site / "edit").glob("*.html")):
+        name = html_page.stem
+        if name in detailed:
+            continue
+        with editor(context, base, name) as page:
+            page.locator('[data-cell-role="output"] h1').first.wait_for(state="visible")
+            page.locator(
+                '[data-status="stale"], [data-status="running"], [data-status="queued"]'
+            ).first.wait_for(state="hidden")
+            print(f"Smoke-checked {name} in Pyodide without errors.", flush=True)
 
     with app(context, base, "examples/dashboard/dashboard.html") as page:
         page.locator("h2", has_text="Peak pressure along the walkway").wait_for()
@@ -115,7 +127,7 @@ def main():
                     context.route(re.compile(r"^https://raw\.githubusercontent\.com/BMClab/ppds/"
                                              r"[0-9a-f]{40}/(?:notebook-assets/)?(?:[^/]+\.whl|pressure-sample\.zip)$"),
                                   serve_asset)
-                check(context, f"http://127.0.0.1:{server.server_port}")
+                check(context, f"http://127.0.0.1:{server.server_port}", args.site.resolve())
                 if args.checkout_assets and served != assets.keys():
                     raise AssertionError(f"Expected Chrome to request {sorted(assets)}, served {sorted(served)}")
         finally:
