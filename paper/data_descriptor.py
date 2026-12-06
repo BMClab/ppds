@@ -1216,6 +1216,8 @@ def _(STRIKE_ONSET_N, mo):
     frequency, and the pressure–time integral (PTI) is summed pressure divided by
     sampling frequency at each sensor. Strike index uses centre of pressure at the
     first frame reaching {STRIKE_ONSET_N:g} N, measured relative to the posterior and anterior sensor edges.
+    Because the footprint spans only the loaded rows, landings that do not load the heel compress the scale,
+    so Cavanagh–Lafortune rearfoot/midfoot/forefoot cut-offs should not be applied directly.
     """)
 
 
@@ -1528,7 +1530,7 @@ def _(mo):
     `uv run --locked --with openpyxl==3.1.5 marimo edit paper/data_descriptor.py`.
 
     **Pressure protocol.** Two Zebris FDM-1.5 platforms were placed end to end in a
-    316.0 × 60.5 cm walkway and recorded with Zebris FDM 1.10.4. During the 11 s
+    316.0 × 60.5 cm walkway (active sensing area 299.0 × 54.2 cm, 353 × 64 sensors at 8.469 mm pitch) and recorded with Zebris FDM 1.10.4. During the 11 s
     barefoot standing acquisition, participants kept their arms at their sides and
     looked at a 5 cm black target at eye level 5 m ahead. Gait involved ten planned
     passes per self-selected speed after practice. Running was voluntary for

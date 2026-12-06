@@ -220,7 +220,9 @@ def _(mo):
     20 N on the foot), measured from the heel edge of the contact footprint as a fraction of its length
     (after Cavanagh and Lafortune, 1980).
     Walking landings concentrate near the heel. Running landings vary between participants, from rearfoot
-    to midfoot, with a few contacts further forward.
+    to midfoot, with a few contacts further forward. Because the footprint spans only the sensors loaded
+    during that contact, landings that never load the heel compress the scale—do not apply
+    Cavanagh–Lafortune rearfoot/midfoot/forefoot cut-offs directly.
     """)
     return
 

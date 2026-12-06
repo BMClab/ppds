@@ -1,0 +1,24 @@
+{
+  "title": "Python toolkit and example notebooks for the plantar pressure data set (PPDS)",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Duarte, Marcos",
+      "affiliation": "Federal University of ABC",
+      "orcid": "0000-0002-0344-7460"
+    },
+    {
+      "name": "Fukuchi, Reginaldo K.",
+      "affiliation": "Federal University of ABC",
+      "orcid": "0000-0003-3113-7715"
+    }
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.24544934",
+      "relation": "isSupplementTo",
+      "resource_type": "dataset"
+    }
+  ]
+}

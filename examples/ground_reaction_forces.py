@@ -44,7 +44,7 @@ def _():
 
     SPEEDS = {"ws": "slow", "wc": "comfortable", "wf": "fast"}
     COLORS = {"ws": "#86b6ef", "wc": "#2a78d6", "wf": "#104281"}  # one hue, light (slow) to dark (fast)
-    G = 9.81
+    G = ds.STANDARD_GRAVITY
     plt.rcParams.update({"axes.grid": True, "grid.color": "0.9", "axes.spines.top": False, "axes.spines.right": False})
     return COLORS, G, SPEEDS, ds, mo, np, plt, pressure_player
 

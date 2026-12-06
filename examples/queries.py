@@ -163,8 +163,8 @@ def peak_force_by_task(con):
                              FROM pressure_features WHERE condition <> 'ss' GROUP BY ALL),
              subject_peaks AS (SELECT subject, condition, avg(left_n) AS left_n, avg(right_n) AS right_n FROM trial_peaks GROUP BY ALL)
         SELECT p.condition, count(p.left_n) AS left_subjects, count(p.right_n) AS right_subjects,
-               round(avg(p.left_n / (s.Mass * 9.81)), 2) AS left_peak_bw,
-               round(avg(p.right_n / (s.Mass * 9.81)), 2) AS right_peak_bw
+               round(avg(p.left_n / (s.Mass * 9.80665)), 2) AS left_peak_bw,
+               round(avg(p.right_n / (s.Mass * 9.80665)), 2) AS right_peak_bw
         FROM subject_peaks p JOIN subjects s USING (subject)
         WHERE s.Mass > 0 GROUP BY p.condition ORDER BY p.condition
     """).df()

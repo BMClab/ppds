@@ -19,3 +19,6 @@ _site/
 .pages-build-*/
 # Figure downloads exported from the paper notebook
 /paper/ppds-figure-*.png
+# Prevent accidental scratch tables at the repository root
+/*.parquet
+/*.npz
