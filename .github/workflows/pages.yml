@@ -59,6 +59,13 @@ jobs:
           uv run --locked python scripts/verify_release.py --data "$PPDS_DATA"
       - name: Run the full suite on Python 3.12
         run: uv run --isolated --locked --python 3.12 pytest -q
+      - name: Run the toolkit suite on lowest declared dependencies (Python 3.12)
+        run: >-
+          uv run --isolated --no-project --with . --with "pytest>=9.2.0"
+          --resolution lowest-direct --python 3.12
+          pytest -q tests/test_dataset.py tests/test_maps.py tests/test_playback.py
+          tests/test_registration.py tests/test_conversion.py tests/test_contact_footprints.py
+          tests/test_scans.py
       - name: Run the full suite on Python 3.14
         run: uv run --locked pytest -q
       - name: Build the site and execute the examples
