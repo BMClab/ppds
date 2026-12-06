@@ -84,7 +84,7 @@ See [Files, units and coordinates](data/README.md) for the file formats, units a
 | Frame-level pressure features (trials) | 95 (95) | 95 (950) | 95 (948) | 95 (949) | 37 (370) |
 | Peak-pressure and pressure–time integral maps (trials or contacts) | 95 (95) | 95 (5,115) | 95 (4,373) | 95 (3,792) | 37 (1,295) |
 
-Gait pressure is sampled at 100 Hz. Each standing recording contributes the final 10 seconds at 10 Hz. Pressure arrays use `(frame, y, x)`, with 353 × 64 sensors per frame. Each participant also has a left and a right foot and lower-leg mesh.
+Gait pressure is sampled at 100 Hz. Each standing recording contributes the final 10 seconds at 10 Hz. Pressure arrays use `(frame, y, x)`, with 353 × 64 sensors per frame. Each participant also has a left and a right foot and lower-leg mesh. See [Known issues](data/README.md#known-issues-ppds-111) for four running trials with swapped L/R labels (shifting running counts from 649 / 646 to 648 / 647), a suspected body-mass entry for `s094`, and one fast-walking contact with a pre-strike sliding trail.
 
 The dataset is distributed under CC0 1.0 and the toolkit under the [MIT license](LICENSE).
 

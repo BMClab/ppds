@@ -569,3 +569,33 @@ def test_manifest_rejects_invalid_paths_before_reading_files(resources, field, p
     resources["pressure"][field] = path
     with pytest.raises(ValueError):
         validate_inventory(resources)
+
+
+def test_anatomical_side_check_flags_swapped_arch_trial(verifier):
+    from scripts.verify_release import verify_anatomical_sides
+
+    # A left foot has its lateral midfoot shifted toward smaller x (x < heel/forefoot mean).
+    with duckdb.connect() as con:
+        con.execute("CREATE TEMP TABLE contacts (trial_id INTEGER, contact INTEGER, side VARCHAR)")
+        con.execute("CREATE TEMP TABLE contact_maps (trial_id INTEGER, contact INTEGER, y INTEGER, x INTEGER)")
+        con.executemany("INSERT INTO contacts VALUES (?, ?, ?)", [(10, 1, "L"), (20, 1, "R")])
+        # Both footprints have left-foot geometry (midfoot at x=8 vs heel/forefoot at x=10).
+        for tid in (10, 20):
+            con.executemany(
+                "INSERT INTO contact_maps VALUES (?, 1, ?, ?)",
+                [(tid, 10, 10), (tid, 15, 8), (tid, 20, 10)],
+            )
+        assert verify_anatomical_sides(con, allowed_swaps={20}) == [20]
+        with pytest.raises(ValueError, match="20"):
+            verify_anatomical_sides(con, allowed_swaps=set())
+
+
+def test_anatomical_side_check_on_published_1_1_1_flags_exact_four_trials(data_root, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT))
+    from readdata import Release
+
+    from scripts.verify_release import KNOWN_SWAPPED_TRIAL_IDS, verify_anatomical_sides
+
+    with Release.local(data_root).connect(("contacts", "contact_maps")) as con:
+        flagged = verify_anatomical_sides(con)
+    assert flagged == sorted(KNOWN_SWAPPED_TRIAL_IDS) == [514, 520, 841, 916]

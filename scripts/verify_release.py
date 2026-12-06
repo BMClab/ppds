@@ -25,6 +25,8 @@ from ppds.release_layout import (
 
 EXPECTED_COVERAGE = (95, 3312, 95, 883555, 3312, 3312)
 LAST_ROW = dataset.NROWS - 1
+# Four running trials inherited from 1.0.0 with swapped L/R labels (see data/README.md).
+KNOWN_SWAPPED_TRIAL_IDS = frozenset({514, 520, 841, 916})
 # The expected sizes, checksums and row counts come from the dictionary shipped with the
 # toolkit, not from the download, so edited files with a matching edited manifest fail.
 EXPECTED_METADATA = REFERENCE
@@ -302,7 +304,42 @@ def verify_maps(con):
         raise ValueError(f"Standing map mismatch in {invalid} sensor cells")
 
 
-def verify(data):
+def verify_anatomical_sides(con, *, allowed_swaps=KNOWN_SWAPPED_TRIAL_IDS):
+    """Flag trials where at least 75% of testable contacts contradict their anatomical arch side."""
+    rows = con.execute("""
+        WITH spans AS (
+            SELECT trial_id, contact, min(y)::DOUBLE AS y_min, (max(y) + 1 - min(y))::DOUBLE AS span
+            FROM contact_maps
+            GROUP BY trial_id, contact
+        ), bands AS (
+            SELECT m.trial_id, m.contact, c.side,
+                   avg(m.x) FILTER (WHERE (m.y - s.y_min) / s.span < 0.3) AS x_heel,
+                   avg(m.x) FILTER (WHERE (m.y - s.y_min) / s.span >= 0.35 AND (m.y - s.y_min) / s.span < 0.6) AS x_mid,
+                   avg(m.x) FILTER (WHERE (m.y - s.y_min) / s.span >= 0.65) AS x_fore
+            FROM contact_maps m
+            JOIN spans s USING (trial_id, contact)
+            JOIN contacts c USING (trial_id, contact)
+            GROUP BY m.trial_id, m.contact, c.side
+        ), judged AS (
+            SELECT trial_id, side,
+                   CASE WHEN x_mid - (x_heel + x_fore) / 2 < 0 THEN 'L' ELSE 'R' END AS anatomical
+            FROM bands
+            WHERE x_heel IS NOT NULL AND x_mid IS NOT NULL AND x_fore IS NOT NULL
+        )
+        SELECT trial_id
+        FROM judged
+        GROUP BY trial_id
+        HAVING avg(CASE WHEN side != anatomical THEN 1.0 ELSE 0.0 END) >= 0.75
+        ORDER BY trial_id
+    """).fetchall()
+    flagged = {int(row[0]) for row in rows}
+    unexpected = sorted(flagged - set(allowed_swaps))
+    if unexpected:
+        raise ValueError(f"Unexpected anatomical L/R side mismatches in trials: {unexpected}")
+    return sorted(flagged)
+
+
+def verify(data, *, qc=False):
     data = data.resolve()
     source = Release.local(data)
     manifest = source.metadata
@@ -366,6 +403,7 @@ def verify(data):
         verify_strike_index(con)
         verify_maps(con)
         verify_footprints(con)
+        swapped_trials = verify_anatomical_sides(con) if qc else None
         gait_trials, walking, running = con.execute("""
             SELECT count(DISTINCT trial_id), count(*) FILTER (WHERE condition IN ('ws', 'wc', 'wf')),
                    count(*) FILTER (WHERE condition = 'rc')
@@ -383,7 +421,7 @@ def verify(data):
         raise ValueError(
             "Manifest side_coverage differs from observed pressure feature frames"
         )
-    return {
+    result = {
         "verified": True,
         "participants": coverage[0],
         "trials": coverage[1],
@@ -399,15 +437,20 @@ def verify(data):
             condition: unknown for condition, _, unknown in sides
         },
     }
+    if swapped_trials is not None:
+        result["known_swapped_side_trials"] = swapped_trials
+    return result
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=local_data_dir(),
                         help="Release directory (default: PPDS_DATA, then data/).")
+    parser.add_argument("--qc", action="store_true",
+                        help="Run anatomical L/R side-consistency quality checks.")
     args = parser.parse_args(argv)
     data = args.data.resolve()
-    print(json.dumps({"data_dir": str(data), **verify(data)}, indent=2))
+    print(json.dumps({"data_dir": str(data), **verify(data, qc=args.qc)}, indent=2))
 
 
 if __name__ == "__main__":
